@@ -1,5 +1,65 @@
 # Changelog
 
+## [v2.1.3](https://github.com/flarum/framework/compare/v2.1.2...v2.1.3)
+
+### Added
+
+- (core) let extensions decide whether the forum opens as an app, with `openAsApp()` on the `Theme` extender by @imorland [#6153]
+- (extension-manager) find extensions on flarum.org, with their names and icons by @imorland [#6152] [#6173]
+- (tags) `item-primaryTag` and `item-secondaryTag` classes, to style primary and secondary tags apart in the sidebar by @imorland [#6169]
+
+### Fixed
+
+- (core) keep the phone composer on the screen on iOS by @ekumanov [#6148]
+- (core) open tall dialogs at the top on phones by @imorland [#6162]
+- (core) keep the unread label off the date in the post scrubber by @imorland [#6163]
+- (core) keep long titles inside the search window by @imorland [#6166]
+- (core) clean a tooltip's HTML when its text changes while shown by @imorland [#6168]
+- (core) don't run queued jobs before the transaction they were pushed in commits by @imorland [#6171]
+- (core) show dumped output in the debug window in a sandboxed frame by @imorland [#6175]
+- (core) mark unread notifications at the start of the row in right-to-left languages by @imorland [#6177]
+- (core) send a notification email when its job is retried by @imorland [#6178]
+- (core) keep a newer post stream jump when an older one finishes loading by @imorland [#6180]
+- (core) don't remove a user's groups when editing them before their groups have loaded by @datlechin [#6184]
+- (core) serve the right extensions during and after an extension bisect by @imorland [#6186]
+- (core) don't fail an action when a notification email about it can't be sent by @imorland [#6190]
+- (core) reach the end of a long last post from the scrubber, and don't count the reply box by @imorland [#6195]
+- (core) don't block sign-up when a login provider's avatar URL is invalid by @imorland [#6197]
+- (core) keep a login provider's payload from replacing its suggested sign-up details by @imorland [#6198]
+- (core) make token columns independent of the database's collation by @imorland [#6202]
+- (core) don't store a single resource as a page of a list by @imorland [#6203]
+- (core, flags) keep a post's flags until the flag bar's action is done by @imorland [#6185]
+- (core, markdown) end the list when Enter is pressed on an empty item by @imorland [#6188]
+- (core, mentions) check an email's recipient again when it is sent by @imorland [#6181]
+- (extension-manager) update the bundled extensions together with Flarum by @imorland [#6144]
+- (extension-manager) say what holds Flarum back instead of finishing without updating it by @imorland [#6145]
+- (lock) don't record an unlock when a discussion is created with `isLocked` false by @imorland [#6205]
+- (mcp) don't let assistants change usernames by @imorland [#6159]
+- (mcp) don't describe fields as read-only when it depends on the resource by @imorland [#6210]
+- (mentions) let extensions have a link quoted as its address, with `data-bare-url` by @imorland [#6151]
+- (messages) load what messages mention as their reader may see it by @imorland [#6196]
+- (pusher) don't fail posting or liking when a push can't be sent by @imorland [#6199]
+- (realtime) let the lock on a push expire by @imorland [#6179]
+- (realtime) broadcast what a guest does instead of failing by @imorland [#6183]
+- (sticky) keep every discussion on one page when there are more stickies than fit by @imorland [#6191]
+- (subscriptions) alert caught-up followers after a gap in post numbers by @imorland [#6187]
+- (suspend) show how long a suspension lasts in its notification by @imorland [#6176]
+- (tags) answer a tag page with the API's error when its discussion list is rejected by @imorland [#6209]
+
+### Changed
+
+- (jest-config) run tests in a current jsdom by @imorland [#6167]
+
+### Security
+
+- (core) fix a non-constant-time comparison of an access token on forums using PostgreSQL by @imorland, reported by @liamosaur [GHSA-58gg-hfhg-w8q5](https://github.com/flarum/framework/security/advisories/GHSA-58gg-hfhg-w8q5)
+- (core) revoke an unconfirmed account's credentials before an OAuth login is linked to it (after updating, run `php flarum users:revoke-credentials` to list accounts linked earlier) by @imorland, reported by @DavideIadeluca [GHSA-j8m5-f777-4qvq](https://github.com/flarum/framework/security/advisories/GHSA-j8m5-f777-4qvq)
+
+### Performance
+
+- (mentions) load the mentions of notifications' posts together by @imorland [#6193]
+- (tags) load the tags of notifications' discussions together by @imorland [#6189]
+
 ## [v2.1.2](https://github.com/flarum/framework/compare/v2.1.1...v2.1.2)
 
 ### Added
