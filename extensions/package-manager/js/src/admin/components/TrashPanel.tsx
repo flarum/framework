@@ -100,7 +100,11 @@ export default class TrashPanel extends Component {
       'size',
       this.stat(
         app.translator.trans('flarum-extension-manager.admin.trash.size'),
-        app.translator.trans('flarum-extension-manager.admin.trash.size_value', { size: human(d.trashBytes || 0), count: d.trashCount })
+        app.translator.trans('flarum-extension-manager.admin.trash.size_value', {
+          size: human(d.trashBytes || 0),
+          count: d.trashCount,
+          files: d.trashFiles,
+        })
       ),
       30
     );
@@ -109,7 +113,11 @@ export default class TrashPanel extends Component {
       this.stat(
         app.translator.trans('flarum-extension-manager.admin.trash.freeable'),
         d.removeCount > 0
-          ? app.translator.trans('flarum-extension-manager.admin.trash.freeable_value', { size: human(d.removeBytes), count: d.removeCount })
+          ? app.translator.trans('flarum-extension-manager.admin.trash.freeable_value', {
+              size: human(d.removeBytes),
+              count: d.removeCount,
+              files: d.removeFiles,
+            })
           : app.translator.trans('flarum-extension-manager.admin.trash.freeable_none')
       ),
       20
@@ -170,7 +178,7 @@ export default class TrashPanel extends Component {
           value={this.keepDays}
           oninput={(e: InputEvent) => (this.keepDays = (e.target as HTMLInputElement).value)}
         />
-        <span>{app.translator.trans('flarum-extension-manager.admin.trash.days')}</span>
+        <span>{app.translator.trans('flarum-extension-manager.admin.trash.days', { count: Number(this.keepDays) })}</span>
       </label>,
       30
     );
@@ -186,7 +194,7 @@ export default class TrashPanel extends Component {
           value={this.keepRuns}
           oninput={(e: InputEvent) => (this.keepRuns = (e.target as HTMLInputElement).value)}
         />
-        <span>{app.translator.trans('flarum-extension-manager.admin.trash.runs')}</span>
+        <span>{app.translator.trans('flarum-extension-manager.admin.trash.runs', { count: Number(this.keepRuns) })}</span>
       </label>,
       20
     );

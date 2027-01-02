@@ -294,10 +294,13 @@ export interface ConfigPayload {
 export interface TrashPayload {
   settings: { keepDays: number; keepRuns: number };
   trashBytes: number;
+  /** Files and folders together, as a host's limit counts them. */
+  trashFiles: number;
   trashCount: number;
   keptCount: number;
   removeCount: number;
   removeBytes: number;
+  removeFiles: number;
   lastPrune: { at: number; removed: number; freed: number } | null;
   pruned: { removed: number; freed: number } | null;
 }

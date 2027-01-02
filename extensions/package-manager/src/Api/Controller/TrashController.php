@@ -74,10 +74,12 @@ class TrashController implements RequestHandlerInterface
         return new JsonResponse([
             'settings' => $plan['settings'],
             'trashBytes' => $plan['trashBytes'],
+            'trashFiles' => $plan['trashFiles'],
             'trashCount' => count($keptTrash) + count(array_filter($plan['remove'], fn (array $r): bool => $r['kind'] === 'trash')),
             'keptCount' => count($keptTrash),
             'removeCount' => count($plan['remove']),
             'removeBytes' => $plan['removeBytes'],
+            'removeFiles' => $plan['removeFiles'],
             'remove' => array_map(fn (array $r): array => [
                 'kind' => $r['kind'], 'name' => $r['name'], 'bytes' => $r['bytes'], 'why' => $r['why'],
             ], $plan['remove']),

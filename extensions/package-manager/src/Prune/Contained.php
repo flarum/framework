@@ -82,8 +82,13 @@ class Contained
         return $this->removePath($this->entry(basename($path)));
     }
 
-    /** The bytes an entry occupies on disk, counted without following links. */
-    public function size(string $name): int
+    /**
+     * What an entry occupies on disk, counted without following links. Folders
+     * count as files, as they do against a host's limit.
+     *
+     * @return array{bytes:int, files:int}
+     */
+    public function usage(string $name): array
     {
         return $this->measure($this->entry($name));
     }
@@ -185,27 +190,30 @@ class Contained
         return $bytes;
     }
 
-    protected function measure(string $path): int
+    /** @return array{bytes:int, files:int} */
+    protected function measure(string $path): array
     {
         $stat = @lstat($path);
 
         if ($stat === false) {
-            return 0;
+            return ['bytes' => 0, 'files' => 0];
         }
+
+        $usage = ['bytes' => $this->bytes($stat), 'files' => 1];
 
         if (is_link($path) || ! is_dir($path)) {
-            return $this->bytes($stat);
+            return $usage;
         }
-
-        $bytes = $this->bytes($stat);
 
         foreach (@scandir($path) ?: [] as $name) {
             if ($name !== '.' && $name !== '..') {
-                $bytes += $this->measure($path.DIRECTORY_SEPARATOR.$name);
+                $inner = $this->measure($path.DIRECTORY_SEPARATOR.$name);
+                $usage['bytes'] += $inner['bytes'];
+                $usage['files'] += $inner['files'];
             }
         }
 
-        return $bytes;
+        return $usage;
     }
 
     /**

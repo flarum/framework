@@ -31,13 +31,13 @@ use Throwable;
  * that rollback could actually reach are exactly the ones the newest run's
  * journal names. Those are never removed, whatever the settings say. Neither is
  * anything belonging to a run that has not finished (it is still writing to the
- * trash), nor what the most recent FINISHED run needs, nor anything that
- * changed in the last day.
+ * trash), nor what the most recent FINISHED run that changed something needs,
+ * nor anything that changed in the last day.
  *
  * Older copies are a by-hand safety net — the wowcraft outage was recovered by
  * copying them back — so they are kept too, for whichever is MORE generous of
- * "the last N runs" and "the last N days". Only what falls outside all of that
- * is removed:
+ * "the last N runs" (those that changed something) and "the last N days". Only
+ * what falls outside all of that is removed:
  *
  *   - **expired** — a copy only an older run's journal names, past the window
  *   - **leftover** — `.rolledback` / `.superseded`: the newer version a
@@ -82,15 +82,18 @@ class Pruner
     /**
      * Decide, without touching anything.
      *
-     * @param bool $measure also size what is KEPT, for the screen's total. The
-     *        finished-run prune skips that: it walks every file in the trash.
+     * @param bool $measure also size everything, for the screen and the dry run.
+     *        A prune skips that: it walks every file in the trash, and removing
+     *        what goes walks those again, within the same time budget.
      * @return array{
      *     remove: list<array<string,mixed>>,
      *     keep: list<array<string,mixed>>,
      *     protectedRuns: array<string,string>,
      *     settings: array{keepDays:int, keepRuns:int},
      *     trashBytes: ?int,
-     *     removeBytes: int,
+     *     trashFiles: ?int,
+     *     removeBytes: ?int,
+     *     removeFiles: ?int,
      * }
      */
     public function plan(bool $measure = true): array
@@ -149,29 +152,25 @@ class Pruner
         $trash = is_dir($this->trashDir()) ? new Contained($this->translator, $this->trashDir()) : null;
         $runsDir = is_dir($this->runsDir()) ? new Contained($this->translator, $this->runsDir()) : null;
 
-        $removeBytes = 0;
-
-        foreach ($remove as $i => $row) {
-            $where = $row['kind'] === 'trash' ? $trash : $runsDir;
-            $remove[$i]['bytes'] = $where?->size($row['name']) ?? 0;
-            $removeBytes += $remove[$i]['bytes'];
-        }
-
-        $trashBytes = null;
+        $trashBytes = $trashFiles = $removeBytes = $removeFiles = null;
 
         if ($measure) {
-            $trashBytes = 0;
-
-            foreach ($remove as $row) {
-                $trashBytes += $row['kind'] === 'trash' ? $row['bytes'] : 0;
+            foreach ($remove as $i => $row) {
+                $where = $row['kind'] === 'trash' ? $trash : $runsDir;
+                $remove[$i] += $where?->usage($row['name']) ?? ['bytes' => 0, 'files' => 0];
             }
 
             foreach ($keep as $i => $row) {
                 if ($row['kind'] === 'trash') {
-                    $keep[$i]['bytes'] = $trash?->size($row['name']) ?? 0;
-                    $trashBytes += $keep[$i]['bytes'];
+                    $keep[$i] += $trash?->usage($row['name']) ?? ['bytes' => 0, 'files' => 0];
                 }
             }
+
+            $inTrash = array_filter([...$remove, ...$keep], fn (array $row): bool => $row['kind'] === 'trash');
+            $trashBytes = array_sum(array_column($inTrash, 'bytes'));
+            $trashFiles = array_sum(array_column($inTrash, 'files'));
+            $removeBytes = array_sum(array_column($remove, 'bytes'));
+            $removeFiles = array_sum(array_column($remove, 'files'));
         }
 
         $strip = fn (array $rows): array => array_values(array_map(function (array $row): array {
@@ -186,7 +185,9 @@ class Pruner
             'protectedRuns' => $protected,
             'settings' => $settings,
             'trashBytes' => $trashBytes,
+            'trashFiles' => $trashFiles,
             'removeBytes' => $removeBytes,
+            'removeFiles' => $removeFiles,
         ];
     }
 
@@ -270,24 +271,30 @@ class Pruner
         }
 
         $finishedSeen = false;
+        $updates = 0;
 
         foreach ($runs as $i => $run) {
             $reason = null;
+
+            // The journal is written with the first change, so a run without one moved
+            // nothing. Counting it would push out the copies of a real update.
+            $changed = is_file($this->runsDir().'/'.$run->id.'/journal.jsonl');
 
             if ($i === 0) {
                 $reason = 'the latest update — this is what Roll back undoes';
             } elseif (! $run->isFinished()) {
                 $reason = 'still in progress';
-            } elseif (! $finishedSeen && $run->state === Run::DONE) {
+            } elseif (! $finishedSeen && $changed && $run->state === Run::DONE) {
                 $reason = 'the most recent finished update';
-            } elseif ($i < $settings['keepRuns']) {
-                $reason = "one of the last {$settings['keepRuns']} updates";
+            } elseif ($changed && $updates < $settings['keepRuns']) {
+                $reason = "within the updates kept ({$settings['keepRuns']})";
             } elseif ($now - max($run->startedAt, $run->movedAt) <= $settings['keepDays'] * 86400) {
-                $reason = "from the last {$settings['keepDays']} days";
+                $reason = "within the days kept ({$settings['keepDays']})";
             }
 
-            if ($run->state === Run::DONE) {
-                $finishedSeen = true;
+            if ($changed) {
+                $updates++;
+                $finishedSeen = $finishedSeen || $run->state === Run::DONE;
             }
 
             if ($reason !== null) {

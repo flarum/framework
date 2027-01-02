@@ -451,23 +451,27 @@ flarum-extension-manager:
         Copies no rollback can use any more are tidied after each update and
         every night. The copies the latest update needs are never removed.
       size: Taking up
-      size_value: "{size} in {count, plural, one {# copy} other {# copies}}"
+      # {files} counts folders too: it is the number a host's file limit counts.
+      size_value: "{size} in {count, plural, one {# copy} other {# copies}} ({files, plural, one {# file or folder} other {# files and folders}})"
       freeable: Can be tidied now
-      freeable_value: "{size} — {count, plural, one {# item} other {# items}}"
-      freeable_none: Nothing — everything kept is still needed
+      freeable_value: "{size} in {count, plural, one {# item} other {# items}} ({files, plural, one {# file or folder} other {# files and folders}})"
+      freeable_none: Nothing. Every copy is kept by the rules below.
       last: Last tidied
       last_value: "{when} — {count, plural, =0 {nothing to remove} other {removed #, freed {size}}}"
       last_never: Not yet
       keep_days: Keep rollback copies for
-      days: days
+      # These follow the number in the field before them.
+      days: "{count, plural, one {day} other {days}}"
       keep_runs: or for the last
-      runs: updates
+      runs: "{count, plural, one {update} other {updates}}"
       prune: Tidy now
       saved: Saved.
       rule: >-
-        Copies from the last {days} days or the last {runs} updates are kept,
-        whichever keeps more. Copies for the latest update, for one still in
-        progress and for anything that changed in the last day are always kept.
+        Copies from the last {days, plural, =1 {day} one {# day} other {# days}} or the last
+        {runs, plural, =1 {update} one {# update} other {# updates}} are kept, whichever keeps
+        more. Copies for the latest update, for the last one that finished, for
+        one still in progress and for anything that changed in the last day are
+        always kept. Set both to 0 to keep only those.
       confirm_title: "Remove {count, plural, one {# item} other {# items}} and free {size}?"
       confirm: >-
         {count, plural, one {It belongs to an update} other {They belong to updates}} that can no

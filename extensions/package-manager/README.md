@@ -169,8 +169,9 @@ works on a host with a disk quota where copying the tree would not.
 Only the latest update can be rolled back, so the copies its journal names are
 never removed. Neither is anything belonging to an update still in progress,
 the most recent finished one, or anything that changed in the last day. Older
-copies are kept for the last 30 days or the last 5 updates, whichever keeps
-more (both are settings on the **This host** tab). What falls outside that is
+copies are kept for the last day or the last 2 updates, whichever keeps more
+(both are settings on the **This host** tab; 0 and 0 keeps only what is never
+removed). An update that changed nothing does not count. What falls outside that is
 removed after every update and nightly: copies only an older update refers to,
 the `.rolledback` versions a rollback moved aside, and anything no update
 refers to at all. Each update's summary is kept; its journal and staging go
