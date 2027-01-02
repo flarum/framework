@@ -79,9 +79,7 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
     //
     // The params are the index's, so that going to the default index reuses
     // the list, but without the sort, search and filter of this discussion's
-    // URL, which are not the index's. This must stay after `this.load()`,
-    // which takes the server's preloaded discussion: the list would otherwise
-    // be handed that document as its own results.
+    // URL, which are not the index's.
     const list = app.discussions;
 
     if (!list.hasItems() && !list.isLoading() && Object.keys(list.getParams()).length === 0 && app.pane?.pinned && app.screen() === 'desktop-hd') {

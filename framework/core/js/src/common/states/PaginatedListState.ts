@@ -1,6 +1,6 @@
 import app from '../../common/app';
 import type Model from '../Model';
-import type { ApiQueryParamsPlural, ApiResponsePlural } from '../Store';
+import { payloadIsPlural, type ApiQueryParamsPlural, type ApiResponsePlural } from '../Store';
 import type Mithril from 'mithril';
 
 export type SortMapItem =
@@ -126,11 +126,11 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
   }
 
   /**
-   * A load that fails has already shown its error: the request did, while
-   * rejecting (see `Application.request()`). Callers that wait for the result
-   * still see the rejection; this only stops one that doesn't, such as a "Load
-   * more" button or a page's first load, from reporting it a second time as an
-   * unhandled rejection.
+   * A load that fails has already reported its error: the request did, while
+   * rejecting (see `Application.request()`), or `loadPage()`. Callers that wait
+   * for the result still see the rejection; this only stops one that doesn't,
+   * such as a "Load more" button or a page's first load, from reporting it a
+   * second time as an unhandled rejection.
    */
   protected errorShownByRequest<T>(promise: Promise<T>): Promise<T> {
     promise.catch(() => {});
@@ -173,6 +173,19 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
   }
 
   /**
+   * Take the API document the server preloaded into the page, if it is a list
+   * of this state's type. Any other is left for the page it was meant for: a
+   * list can load before that page does, such as when realtime reconnects.
+   */
+  protected preloadedResults(): ApiResponsePlural<T> | null {
+    const preloaded = app.data.apiDocument;
+
+    if (preloaded && !(payloadIsPlural(preloaded) && preloaded.data.every(({ type }) => type === this.type))) return null;
+
+    return app.preloadedApiDocument<T[]>();
+  }
+
+  /**
    * Load a new page of results.
    */
   protected loadPage(page = 1): Promise<ApiResponsePlural<T>> {
@@ -203,6 +216,18 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
     const generation = this.generation;
 
     return app.store.find<T[]>(this.type, this.mutateRequestParams(params, page)).then((results) => {
+      // Stored as a page, a single model would break everything that reads the list.
+      // The request succeeded, so unlike other failures nothing has reported this or will redraw.
+      if (!Array.isArray(results)) {
+        const model: Model = results;
+        const error = new Error(`Expected a list of ${this.type} from the API, but got a single resource: ${model.data.type} ${model.id()}.`);
+
+        console.error(error);
+        m.redraw();
+
+        throw error;
+      }
+
       if (generation !== this.generation) return results;
 
       const usedPerPage = results.payload?.meta?.page?.limit || results.payload?.meta?.perPage;
