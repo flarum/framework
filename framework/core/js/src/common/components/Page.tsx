@@ -35,8 +35,12 @@ export default abstract class Page<CustomAttrs extends IPageAttrs = IPageAttrs, 
     app.previous = app.current;
     app.current = new PageState(this.constructor, { routeName: this.attrs.routeName });
 
-    app.drawer.hide();
-    app.modal.close();
+    // A lazy first page can load after an extension or the visitor has opened a
+    // modal or the drawer. That isn't navigating, so they stay open.
+    if (app.previous.type) {
+      app.drawer.hide();
+      app.modal.close();
+    }
   }
 
   oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {
