@@ -35,6 +35,20 @@ class SendmailDriver implements DriverInterface
 
     public function buildTransport(SettingsRepositoryInterface $settings): TransportInterface
     {
-        return (new SendmailTransportFactory())->create(new Dsn('sendmail', 'default'));
+        $command = $this->sendmailPath();
+
+        // Symfony needs -t or -bs as a flag of its own: it throws when there is
+        // neither, and mangles a combined one such as -ti.
+        $options = preg_match('/ -(t|bs)( |$)/', (string) $command) ? ['command' => $command] : [];
+
+        return (new SendmailTransportFactory())->create(new Dsn('sendmail', 'default', options: $options));
+    }
+
+    /**
+     * The command PHP's own mail() uses, which hosts set up to suit their mail server.
+     */
+    protected function sendmailPath(): string|false
+    {
+        return ini_get('sendmail_path');
     }
 }
