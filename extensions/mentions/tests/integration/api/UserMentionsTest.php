@@ -155,7 +155,7 @@ class UserMentionsTest extends TestCase
 
         $this->assertStringContainsString('@POTATO$', $response['data']['attributes']['contentHtml']);
         $this->assertStringContainsString('@"POTATO$"#3', $response['data']['attributes']['content']);
-        $this->assertStringContainsString('UserMention', $response['data']['attributes']['contentHtml']);
+        $this->assertStringContainsString('class="UserMention" data-id="3"', $response['data']['attributes']['contentHtml']);
         $this->assertNotNull(CommentPost::find($response['data']['id'])->mentionsUsers->find(3));
     }
 

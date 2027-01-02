@@ -1,9 +1,11 @@
 import './components/GroupMentionedNotification';
 import './components/MentionsUserPage';
 import './components/PostMentionedNotification';
+import './components/UserMentionCard';
 import './components/UserMentionedNotification';
 import './fragments/AutocompleteDropdown';
 import './fragments/PostQuoteButton';
+import './utils/fixedHeaderBottom';
 import './utils/getCleanDisplayName';
 import './utils/reply';
 import './utils/selectedText';

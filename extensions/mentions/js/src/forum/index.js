@@ -3,6 +3,7 @@ import app from 'flarum/forum/app';
 import { getPlainContent } from 'flarum/common/utils/string';
 
 import addPostMentionPreviews from './addPostMentionPreviews';
+import addUserMentionCards from './addUserMentionCards';
 import addMentionContrast from './addMentionContrast';
 import addMentionedByList from './addMentionedByList';
 import addPostReplyAction from './addPostReplyAction';
@@ -20,6 +21,9 @@ app.initializers.add('flarum-mentions', () => {
   // For every mention of a post inside a post's content, set up a hover handler
   // that shows a preview of the mentioned post.
   addPostMentionPreviews();
+
+  // Show the user card when hovering over a mention of a user in a post.
+  addUserMentionCards();
 
   // In the footer of each post, show information about who has replied (i.e.
   // who the post has been mentioned by).
