@@ -36,6 +36,7 @@ use Flarum\User\User;
 use Illuminate\Support\Arr;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 use Tobyz\JsonApiServer\Laravel\Sort\SortWithCount;
 use Tobyz\JsonApiServer\Schema\Field\Field;
 use Tobyz\JsonApiServer\Schema\Sort;
@@ -1169,6 +1170,36 @@ class ApiResourceTest extends TestCase
     }
 
     #[Test]
+    public function field_rule_can_be_replaced()
+    {
+        $this->extend(
+            (new Extend\ApiResource(DiscussionResource::class))
+                ->field('title', fn (Schema\Str $field) => $field->replaceRule('max', 'max:200'))
+        );
+
+        $accepted = $this->createDiscussion(str_repeat('a', 200));
+        $rejected = $this->createDiscussion(str_repeat('a', 201));
+
+        $this->assertEquals(201, $accepted->getStatusCode(), (string) $accepted->getBody());
+        $this->assertEquals(422, $rejected->getStatusCode(), (string) $rejected->getBody());
+    }
+
+    #[Test]
+    public function field_rule_of_an_earlier_extender_can_be_removed()
+    {
+        $this->extend(
+            (new Extend\ApiResource(DiscussionResource::class))
+                ->field('title', fn (Schema\Str $field) => $field->rule('starts_with:Question')),
+            (new Extend\ApiResource(DiscussionResource::class))
+                ->field('title', fn (Schema\Str $field) => $field->removeRule('starts_with'))
+        );
+
+        $response = $this->createDiscussion('Announcement');
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    #[Test]
     public function custom_relations_dont_exist_by_default()
     {
         $this->extend(
@@ -1272,6 +1303,24 @@ class ApiResourceTest extends TestCase
 
         $this->assertArrayHasKey('anotherCustomRelation', $responseJson['data']['relationships']);
         $this->assertCount(4, $responseJson['data']['relationships']['anotherCustomRelation']['data']);
+    }
+
+    private function createDiscussion(string $title): ResponseInterface
+    {
+        return $this->send(
+            $this->request('POST', '/api/discussions', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'data' => [
+                        'type' => 'discussions',
+                        'attributes' => [
+                            'title' => $title,
+                            'content' => 'Hello, world!',
+                        ],
+                    ],
+                ],
+            ])
+        );
     }
 }
 

@@ -11,14 +11,33 @@ namespace Flarum\Api\Schema\Concerns;
 
 use Flarum\Api\Context;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\ArrayRule;
+use Illuminate\Validation\Rules\Date;
+use Illuminate\Validation\Rules\ExcludeIf;
+use Illuminate\Validation\Rules\ExcludeUnless;
+use Illuminate\Validation\Rules\Numeric;
+use Illuminate\Validation\Rules\ProhibitedIf;
+use Illuminate\Validation\Rules\ProhibitedUnless;
+use Illuminate\Validation\Rules\RequiredIf;
+use Illuminate\Validation\Rules\RequiredUnless;
+use Illuminate\Validation\Rules\StringRule;
 use Illuminate\Validation\Rules\Unique;
+use Illuminate\Validation\ValidationRuleParser;
+use Stringable;
 
 trait HasValidationRules
 {
     /**
-     * @var array<array{rule: string|callable, condition: bool|callable}>
+     * @var array<array{rule: string|callable, condition: bool|callable, amendments?: list<int>}>
      */
     protected array $rules = [];
+
+    /**
+     * Removals (without a `replacement`) and replacements, referred to by index in `$rules`.
+     *
+     * @var list<array{search: string, replacement: string|callable|null, condition: bool|callable}>
+     */
+    protected array $ruleAmendments = [];
 
     /**
      * @var string[]
@@ -66,6 +85,36 @@ trait HasValidationRules
         return $this;
     }
 
+    /**
+     * Remove every matching rule added to this field so far. Without a match, nothing happens.
+     *
+     * A rule matches by name (`max`) or by name and leading parameters, and goes as a whole: `in:a` removes
+     * all of `in:a,b`. A rule object returned from a closure or set through `rules()` also matches by class
+     * (`Unique::class`), or by class only if it has no single name (`Rule::numeric()->max(3)`, `Rule::enum()`).
+     * `in()`, `notIn()` and rule objects passed straight to `rule()` match by name, not by class.
+     *
+     * Removing a type rule such as `string` removes the field's only type check.
+     */
+    public function removeRule(string $rule, bool|callable $condition = true): static
+    {
+        return $this->amendRules($rule, $condition);
+    }
+
+    /**
+     * Replace every matching rule added to this field so far, keeping its position and condition.
+     *
+     * Rules match as in `removeRule()`. Without a match, the replacement is not added. A rule object
+     * must be returned from a closure.
+     */
+    public function replaceRule(string $rule, string|callable $replacement, bool|callable $condition = true): static
+    {
+        return $this->amendRules($rule, $condition, $replacement);
+    }
+
+    /**
+     * Removals and replacements only decided when validating don't show here: rebuilding the rules
+     * from these entries loses them.
+     */
     public function getRules(): array
     {
         return $this->rules;
@@ -73,13 +122,39 @@ trait HasValidationRules
 
     public function getValidationRules(Context $context): array
     {
-        $rules = array_map(
-            fn (array $rule) => $this->evaluate($context, $rule['rule']),
-            array_filter(
-                $this->rules,
-                fn (array $rule) => $this->evaluate($context, $rule['condition'])
-            )
-        );
+        $rules = [];
+        $amendmentApplies = [];
+
+        foreach ($this->rules as $entry) {
+            if (! $this->evaluate($context, $entry['condition'])) {
+                continue;
+            }
+
+            $rule = $this->evaluate($context, $entry['rule']);
+
+            foreach ($entry['amendments'] ?? [] as $index) {
+                $amendment = $this->ruleAmendments[$index];
+                $rule = $this->settleCallback($rule);
+
+                if (! $this->ruleMatches($rule, $amendment['search'])) {
+                    continue;
+                }
+
+                $amendmentApplies[$index] ??= (bool) $this->evaluate($context, $amendment['condition']);
+
+                if (! $amendmentApplies[$index]) {
+                    continue;
+                }
+
+                if ($amendment['replacement'] === null) {
+                    continue 2;
+                }
+
+                $rule = $this->evaluate($context, $amendment['replacement']);
+            }
+
+            $rules[] = $rule;
+        }
 
         return [
             $this->name => $rules
@@ -178,6 +253,72 @@ trait HasValidationRules
     public function items(int $count, bool|callable $condition = true): static
     {
         return $this->rule("size:$count", $condition);
+    }
+
+    protected function amendRules(string $search, bool|callable $condition, string|callable|null $replacement = null): static
+    {
+        $index = count($this->ruleAmendments);
+        $this->ruleAmendments[] = compact('search', 'replacement', 'condition');
+
+        $rules = [];
+
+        foreach ($this->rules as $entry) {
+            // What a closure returns or a pending amendment leaves is only known when validating.
+            $isKnown = is_string($entry['rule']) && empty($entry['amendments']);
+
+            if ($isKnown && ! $this->ruleMatches($entry['rule'], $search)) {
+                $rules[] = $entry;
+            } elseif (! $isKnown || $condition !== true) {
+                $entry['amendments'][] = $index;
+                $rules[] = $entry;
+            } elseif ($replacement !== null) {
+                $rules[] = ['rule' => $replacement, 'condition' => $entry['condition']];
+            }
+        }
+
+        $this->rules = $rules;
+
+        return $this;
+    }
+
+    protected function ruleMatches(mixed $rule, string $search): bool
+    {
+        if ($rule instanceof $search) {
+            return true;
+        }
+
+        // These can hold several constraints, so matching one by name could drop the others.
+        if ($rule instanceof ArrayRule || $rule instanceof Date || $rule instanceof Numeric || $rule instanceof StringRule) {
+            return false;
+        }
+
+        if (! is_string($rule) && ! is_array($rule) && ! $rule instanceof Stringable) {
+            return false;
+        }
+
+        [$name, $parameters] = ValidationRuleParser::parse($rule);
+        [$searchName, $searchParameters] = ValidationRuleParser::parse($search);
+
+        $parameters = array_filter($parameters, fn (mixed $parameter): bool => is_scalar($parameter) || $parameter instanceof Stringable);
+
+        return $name === $searchName && ! array_diff_assoc($searchParameters, $parameters);
+    }
+
+    protected function settleCallback(mixed $rule): mixed
+    {
+        $hasCallback = $rule instanceof RequiredIf || $rule instanceof RequiredUnless
+            || $rule instanceof ExcludeIf || $rule instanceof ExcludeUnless
+            || $rule instanceof ProhibitedIf || $rule instanceof ProhibitedUnless;
+
+        if (! $hasCallback || ! is_callable($rule->condition)) {
+            return $rule;
+        }
+
+        // Every string cast runs the callback, and both matching by name and Laravel cast the rule.
+        $settled = clone $rule;
+        $settled->condition = (bool) call_user_func($rule->condition);
+
+        return $settled;
     }
 
     protected function evaluate(Context $context, mixed $callback): mixed
