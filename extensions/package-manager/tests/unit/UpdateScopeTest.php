@@ -109,13 +109,13 @@ final class UpdateScopeTest extends TestCase
 
     /**
      * A forum gets a fix to how Flarum is updated only by updating this
-     * extension first, so a release can't require the Flarum it ships with.
+     * extension first, so a patch release can't require the Flarum it ships with.
      */
     public function test_it_can_be_installed_before_flarum_is_updated(): void
     {
         $composer = json_decode((string) file_get_contents(__DIR__.'/../../composer.json'), true);
 
-        $this->assertTrue(Semver::satisfies('2.1.0', $composer['require']['flarum/core']));
+        $this->assertTrue(Semver::satisfies('2.2.0', $composer['require']['flarum/core']));
     }
 
     /**
