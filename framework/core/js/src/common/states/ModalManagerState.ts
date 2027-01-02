@@ -51,9 +51,15 @@ export default class ModalManagerState {
 
   /**
    * Used to force re-initialization of modals if a modal
-   * is replaced by another of the same type.
+   * is replaced by another of the same type. Keys follow the order
+   * modals were requested in.
    */
   private key = 0;
+
+  /**
+   * The key of the last modal shown without being stacked, whether or not it is still open.
+   */
+  protected lastShownKey = -1;
 
   /**
    * Shows a modal dialog.
@@ -61,7 +67,8 @@ export default class ModalManagerState {
    * If `stackModal` is `true`, the modal will be shown on top of the current modal.
    *
    * If a value for `stackModal` is not provided, opening a new modal will close
-   * any others currently being shown for backwards compatibility.
+   * any others currently being shown for backwards compatibility. If one requested
+   * later has replaced it before it loaded, it isn't shown at all; the promise still resolves.
    *
    * Rejects, and logs the error, if the modal can't be loaded or queued for display; errors in its view don't reject.
    * The returned promise needs no `.catch`, but promises chained from it and async functions that await it do.
@@ -87,6 +94,8 @@ export default class ModalManagerState {
    * @internal
    */
   protected async showModal(componentClass: UnsafeModalClass | AsyncModalClass, attrs: Record<string, unknown>, stackModal: boolean): Promise<void> {
+    const key = this.key++;
+
     if (!(componentClass?.prototype instanceof Modal) && typeof componentClass !== 'function') {
       throw new Error('The ModalManager can only show Modals.');
     }
@@ -107,6 +116,16 @@ export default class ModalManagerState {
       }
     }
 
+    if (!stackModal) {
+      // One requested later has already taken its place. Stacked modals replace
+      // nothing, and `app.confirm()` only answers once its modal has been shown.
+      if (key < this.lastShownKey) return;
+      this.lastShownKey = key;
+
+      // The loading indicator of one this replaces would cover it.
+      this.loadingModal = false;
+    }
+
     this.backdropShown = true;
     m.redraw.sync();
 
@@ -120,7 +139,7 @@ export default class ModalManagerState {
       componentClass = componentClass as UnsafeModalClass;
 
       // Set current modal
-      this.modal = { componentClass, attrs, key: this.key++ };
+      this.modal = { componentClass, attrs, key };
 
       // We want to stack this modal
       if (stackModal) {
