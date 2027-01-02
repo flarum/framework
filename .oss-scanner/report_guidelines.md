@@ -1,5 +1,8 @@
 # How we would like reports written
 
+Reports are filed as private security advisories on flarum/framework, where we work on the fix, and may become the
+published advisory.
+
 ## Layout and length
 - Under one page, in plain Markdown, with these sections in this order: Summary, Affected code, Attacker,
   Reproduction, Impact, Severity, Suggested fix.
@@ -10,6 +13,8 @@
   separate reports.
 
 ## What every report should state
+- The affected Composer package (`flarum/core`, `flarum/tags`), not the monorepo, and, where the checkout has the
+  release tags, whether the latest 2.x release has the problem too or only the unreleased `2.x` branch.
 - The package, the file and the function or method at fault, with line numbers on the `2.x` commit scanned.
 - The least privileged account that can exploit it (guest, unconfirmed or suspended user, member, moderator,
   admin) and any non-default setting or permission it needs.

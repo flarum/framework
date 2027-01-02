@@ -29,7 +29,7 @@
   use the query builder, not raw SQL, unless each driver gets its own branch.
 
 ## Branch and commit message
-- Against the `2.x` branch. Do not prepare 1.x backports; we decide those ourselves.
+- Against the `2.x` branch only. Flarum 1.x is end of life: no backports.
 - One commit, conventional-commit style with the package as scope, for example
   `fix(tags): hide restricted tags from the include parameter`.
 - No `Co-Authored-By` trailers or other attribution lines in the commit message.
