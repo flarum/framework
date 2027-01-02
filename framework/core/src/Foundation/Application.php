@@ -26,7 +26,7 @@ class Application extends IlluminateContainer implements LaravelApplication
      *
      * @var string
      */
-    public const VERSION = '2.1.3-dev';
+    public const VERSION = '2.1.3';
 
     protected bool $booted = false;
 
