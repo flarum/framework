@@ -10,6 +10,7 @@
 namespace Flarum\Database;
 
 use Flarum\Database\Exception\MigrationKeyMissing;
+use Flarum\Extension\Condition;
 use Flarum\Extension\Extension;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Install\DatabaseConfig;
@@ -91,11 +92,14 @@ class Migrator
         }
     }
 
-    protected function runDownMigrations(array $migrations, string $path, ?Extension $extension = null): void
+    /**
+     * @param array<string, array> $resolved migrations already resolved, by file
+     */
+    protected function runDownMigrations(array $migrations, string $path, ?Extension $extension = null, array $resolved = []): void
     {
-        $process = function () use ($migrations, $path, $extension): void {
+        $process = function () use ($migrations, $path, $extension, $resolved): void {
             foreach ($migrations as $migration) {
-                $this->runDown($path, $migration, $extension);
+                $this->runDown($path, $migration, $extension, $resolved[$migration] ?? null);
             }
         };
 
@@ -114,12 +118,13 @@ class Migrator
     {
         try {
             $migration = $this->resolve($path, $file);
+            $condition = $this->condition($migration);
 
-            if ($conditionalOnly && ! isset($migration['shouldRun'])) {
+            if ($conditionalOnly && $condition === null) {
                 return false;
             }
 
-            if (isset($migration['shouldRun']) && ! $this->shouldRun($migration['shouldRun'])) {
+            if ($condition !== null && ! $this->shouldRun($condition)) {
                 $this->note("<comment>Skipped:</comment> $file");
 
                 return true;
@@ -144,6 +149,19 @@ class Migrator
 
             throw new RuntimeException("Conditional migration $owner:$file failed: ".$exception->getMessage(), 0, $exception);
         }
+    }
+
+    protected function condition(array $migration): callable|bool|null
+    {
+        $dependsOn = $migration['dependsOn'] ?? [];
+
+        if ($dependsOn === []) {
+            return $migration['shouldRun'] ?? null;
+        }
+
+        $enabled = Condition::extensionsEnabled($dependsOn);
+
+        return isset($migration['shouldRun']) ? Condition::all($enabled, $migration['shouldRun']) : $enabled;
     }
 
     protected function shouldRun(callable|bool $condition): bool
@@ -184,6 +202,44 @@ class Migrator
     }
 
     /**
+     * Rolls back the applied migrations that declare a dependency on the given extension.
+     *
+     * @param string[]|null $ran the owner's applied migrations, when already known
+     * @return string[] the migrations rolled back, newest first
+     */
+    public function rollbackDependents(string $path, ?Extension $extension, string $dependencyId, ?array $ran = null): array
+    {
+        $dependents = [];
+
+        $owner = $extension?->getId() ?? 'core';
+
+        foreach (array_reverse($ran ?? $this->repository->getRan($extension?->getId())) as $file) {
+            // Loading a migration runs its file: leave out the ones that can't declare this dependency.
+            if (! $this->files->exists("$path/$file.php") || ! str_contains($this->files->get("$path/$file.php"), $dependencyId)) {
+                continue;
+            }
+
+            try {
+                $migration = $this->resolve($path, $file);
+            } catch (Throwable $exception) {
+                throw new RuntimeException("Migration $owner:$file could not be loaded: ".$exception->getMessage(), 0, $exception);
+            }
+
+            if (in_array($dependencyId, $migration['dependsOn'] ?? [], true)) {
+                $dependents[$file] = $migration;
+            }
+        }
+
+        if ($dependents !== []) {
+            $this->note("<comment>Rolling back $owner migrations that depend on $dependencyId</comment>");
+
+            $this->runDownMigrations(array_keys($dependents), $path, $extension, $dependents);
+        }
+
+        return array_keys($dependents);
+    }
+
+    /**
      * Rolls all the currently applied migrations back.
      */
     public function reset(string $path, ?Extension $extension = null): int
@@ -206,9 +262,9 @@ class Migrator
     /**
      * Run "down" a migration instance.
      */
-    protected function runDown(string $path, string $file, ?Extension $extension = null): void
+    protected function runDown(string $path, string $file, ?Extension $extension = null, ?array $migration = null): void
     {
-        $this->resolveAndRunClosureMigration($path, $file, 'down');
+        $this->runResolvedMigration($migration ?? $this->resolve($path, $file), $path, $file, 'down');
 
         // Once we have successfully run the migration "down" we will remove it from
         // the migration repository, so it will be considered to have not been run
@@ -230,18 +286,6 @@ class Migrator
         } else {
             throw new MigrationKeyMissing($direction);
         }
-    }
-
-    /**
-     * Resolves and run a migration and assign the filename to the exception if needed.
-     *
-     * @throws MigrationKeyMissing|FileNotFoundException
-     */
-    protected function resolveAndRunClosureMigration(string $path, string $file, string $direction = 'up'): void
-    {
-        $migration = $this->resolve($path, $file);
-
-        $this->runResolvedMigration($migration, $path, $file, $direction);
     }
 
     protected function runResolvedMigration(array $migration, string $path, string $file, string $direction = 'up'): void

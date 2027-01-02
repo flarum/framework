@@ -110,6 +110,18 @@ PHP);
 
     #[Test]
     #[DataProvider('factories')]
+    public function every_factory_declares_the_extensions_it_depends_on(string $factory, string $table, string $column, bool $exists = true): void
+    {
+        $this->migration('return \\Flarum\\Database\\Migration::'.substr($factory, 0, -1).", dependsOn: ['acme-one', 'acme-two']);");
+
+        $this->migrator->run($this->path);
+
+        $this->assertSame([], $this->migrator->getRepository()->getRan());
+        $this->assertSame(['acme-one', 'acme-two'], $this->migrator->resolve($this->path, '2026_01_01_000001_integration')['dependsOn']);
+    }
+
+    #[Test]
+    #[DataProvider('factories')]
     public function every_factory_can_defer_and_later_apply_its_migration(string $factory, string $table, string $column, bool $exists = true): void
     {
         $schema = $this->db->getSchemaBuilder();
@@ -467,5 +479,86 @@ PHP);
 
         $this->migrator->reset($this->path);
         $this->assertFalse($this->db->getSchemaBuilder()->hasTable('integration'));
+    }
+
+    #[Test]
+    public function a_migration_that_depends_on_a_disabled_extension_is_skipped(): void
+    {
+        $this->migration(<<<'PHP'
+return [
+    'dependsOn' => ['acme-provider'],
+    'up' => fn ($schema) => $schema->create('integration', fn ($table) => $table->integer('id')),
+    'down' => fn ($schema) => $schema->drop('integration'),
+];
+PHP);
+
+        $this->migrator->run($this->path);
+
+        $this->assertFalse($this->db->getSchemaBuilder()->hasTable('integration'));
+        $this->assertSame([], $this->migrator->getRepository()->getRan());
+    }
+
+    #[Test]
+    public function rolling_back_dependents_rolls_back_only_the_migrations_that_declare_the_dependency(): void
+    {
+        $this->migration(<<<'PHP'
+file_put_contents(__DIR__.'/loads', 'x', FILE_APPEND);
+return [
+    'dependsOn' => ['acme-provider'],
+    'up' => fn ($schema) => $schema->create('dependent', fn ($table) => $table->integer('id')),
+    'down' => fn ($schema) => $schema->drop('dependent'),
+];
+PHP, '2026_01_01_000001_dependent');
+        $this->migration(<<<'PHP'
+file_put_contents(__DIR__.'/bystander-loads', 'x', FILE_APPEND);
+return [
+    'shouldRun' => true,
+    'up' => fn ($schema) => $schema->create('bystander', fn ($table) => $table->integer('id')),
+    'down' => fn ($schema) => $schema->drop('bystander'),
+];
+PHP, '2026_01_01_000002_bystander');
+        $this->db->getSchemaBuilder()->create('dependent', fn ($table) => $table->integer('id'));
+        $this->db->getSchemaBuilder()->create('bystander', fn ($table) => $table->integer('id'));
+        $this->migrator->getRepository()->log('2026_01_01_000001_dependent', null);
+        $this->migrator->getRepository()->log('2026_01_01_000002_bystander', null);
+
+        $rolledBack = $this->migrator->rollbackDependents($this->path, null, 'acme-provider');
+
+        $this->assertSame(['2026_01_01_000001_dependent'], $rolledBack);
+        $this->assertFalse($this->db->getSchemaBuilder()->hasTable('dependent'));
+        $this->assertTrue($this->db->getSchemaBuilder()->hasTable('bystander'));
+        $this->assertSame(['2026_01_01_000002_bystander'], $this->migrator->getRepository()->getRan());
+        $this->assertSame('x', file_get_contents($this->path.'/loads'));
+        $this->assertFileDoesNotExist($this->path.'/bystander-loads');
+    }
+
+    #[Test]
+    public function rolling_back_dependents_finds_a_dependency_passed_positionally(): void
+    {
+        $this->migration("return \\Flarum\\Database\\Migration::createTable('dependent', fn (\$table) => \$table->integer('id'), null, ['acme-provider']);", '2026_01_01_000001_dependent');
+        $this->db->getSchemaBuilder()->create('dependent', fn ($table) => $table->integer('id'));
+        $this->migrator->getRepository()->log('2026_01_01_000001_dependent', null);
+
+        $this->assertSame(['2026_01_01_000001_dependent'], $this->migrator->rollbackDependents($this->path, null, 'acme-provider'));
+        $this->assertFalse($this->db->getSchemaBuilder()->hasTable('dependent'));
+    }
+
+    #[Test]
+    public function the_repository_lists_every_extensions_migrations_in_one_query(): void
+    {
+        $repository = $this->migrator->getRepository();
+        $repository->log('2026_01_01_000001_core');
+        $repository->log('2026_01_01_000001_one', 'acme-one');
+        $repository->log('2026_01_01_000001_two', 'acme-two');
+        $repository->log('2026_01_01_000002_one', 'acme-one');
+
+        $this->db->enableQueryLog();
+        $ran = $repository->getRanByExtension();
+
+        $this->assertCount(1, $this->db->getQueryLog());
+        $this->assertSame([
+            'acme-one' => ['2026_01_01_000001_one', '2026_01_01_000002_one'],
+            'acme-two' => ['2026_01_01_000001_two'],
+        ], $ran);
     }
 }

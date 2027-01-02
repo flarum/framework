@@ -17,6 +17,13 @@ interface MigrationRepositoryInterface
     public function getRan(?string $extension = null): array;
 
     /**
+     * Get the ran migrations of every extension, in execution order.
+     *
+     * @return array<string, string[]> keyed by extension ID
+     */
+    public function getRanByExtension(): array;
+
+    /**
      * Log that a migration was run.
      */
     public function log(string $file, ?string $extension = null): void;
