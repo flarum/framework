@@ -121,6 +121,100 @@ describe('ModalManager', () => {
     expect(consoleError).toHaveBeenCalledWith(error);
   });
 
+  describe('modals requested before an earlier one has loaded', () => {
+    const lazyModal = () => {
+      let load!: () => void;
+      const chunk = new Promise((resolve) => {
+        load = () => resolve({ default: MyModal });
+      });
+
+      return { request: () => chunk, load };
+    };
+
+    test('the last one requested stays open', async () => {
+      const state = new ModalManagerState();
+      const manager = mq(ModalManager, { state });
+      const first = lazyModal();
+
+      const shown = state.show(first.request);
+      await state.show(MySecondModal);
+      first.load();
+      await shown;
+      manager.redraw();
+
+      expect(manager).toContainRaw('Really cool content');
+      expect(manager).not.toContainRaw('Hello, world!');
+      state.close();
+    });
+
+    test('the last one is not covered by the loading indicator of the one it replaced', async () => {
+      const state = new ModalManagerState();
+      const manager = mq(ModalManager, { state });
+
+      state.show(lazyModal().request);
+      manager.redraw();
+      expect(manager).toHaveElement('.LoadingIndicator');
+
+      await state.show(MySecondModal);
+      manager.redraw();
+
+      expect(manager).toContainRaw('Really cool content');
+      expect(manager).not.toHaveElement('.LoadingIndicator');
+      state.close();
+    });
+
+    test('closing the last one does not bring up the one it replaced', async () => {
+      const state = new ModalManagerState();
+      const first = lazyModal();
+
+      const shown = state.show(first.request);
+      await state.show(MySecondModal);
+      state.close();
+      first.load();
+      await shown;
+
+      expect(state.isModalOpen()).toBe(false);
+    });
+
+    test('a stacked one still opens, on top', async () => {
+      const state = new ModalManagerState();
+      const stacked = lazyModal();
+
+      const shown = state.show(stacked.request, {}, true);
+      await state.show(MySecondModal);
+      stacked.load();
+      await shown;
+
+      expect(state.modalList.map(({ componentClass }) => componentClass)).toEqual([MySecondModal, MyModal]);
+    });
+
+    test('the earlier one opens after one stacked in the meantime', async () => {
+      const state = new ModalManagerState();
+      const first = lazyModal();
+
+      const shown = state.show(first.request);
+      await state.show(MySecondModal, {}, true);
+      first.load();
+      await shown;
+
+      expect(state.modal?.componentClass).toBe(MyModal);
+    });
+
+    test('the earlier one opens when the last one fails to load', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      const state = new ModalManagerState();
+      const first = lazyModal();
+      const error = new Error('ChunkLoadError');
+
+      const shown = state.show(first.request);
+      await expect(state.show(() => Promise.reject(error))).rejects.toBe(error);
+      first.load();
+      await shown;
+
+      expect(state.modal?.componentClass).toBe(MyModal);
+    });
+  });
+
   test('a modal is named by its title', () => {
     const manager = mq(ModalManager, { state: app.modal });
 
