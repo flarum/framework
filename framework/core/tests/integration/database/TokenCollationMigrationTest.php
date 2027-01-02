@@ -28,7 +28,8 @@ class TokenCollationMigrationTest extends TestCase
         foreach (self::COLUMNS as $table => [$name, $length]) {
             $column = collect($this->database()->getSchemaBuilder()->getColumns($table))->firstWhere('name', $name);
 
-            $this->assertSame($collation, $column['collation'], $table);
+            // PostgreSQL before 15 reports the default collation as an empty string.
+            $this->assertSame($collation, $column['collation'] ?: null, $table);
             $this->assertFalse($column['nullable'], $table);
 
             if ($this->database()->getDriverName() !== 'sqlite') {
