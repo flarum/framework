@@ -65,6 +65,14 @@ final class TreeMoveTest extends TestCase
         $this->assertFileExists($this->dir.'/vendor/acme/widget/src/A.php');
     }
 
+    public function test_a_marker_an_earlier_run_left_does_not_name_this_runs_staged_copy(): void
+    {
+        $staged = $this->dir.'/runs/later/staging/acme/widget';
+
+        $this->assertTrue(Tree::names('/chroot/storage/extension-manager/runs/later/staging/acme/widget', $staged));
+        $this->assertFalse(Tree::names($this->dir.'/runs/earlier/staging/acme/widget', $staged));
+    }
+
     public function test_both_c_libraries_wordings_count_as_cross_device(): void
     {
         // flarum/framework#5357: only musl's wording matched, so on Debian and

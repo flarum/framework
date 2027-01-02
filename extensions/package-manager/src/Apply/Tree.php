@@ -162,7 +162,7 @@ class Tree
     {
         $marker = @file_get_contents($to.'/'.self::COPIED);
 
-        if ($marker === false || ($marker !== '' && $marker !== self::source($from)) || ($marker === '' && $unnamed !== null && ! $unnamed())) {
+        if ($marker === false || ($marker !== '' && ! self::names($marker, $from)) || ($marker === '' && $unnamed !== null && ! $unnamed())) {
             return false;
         }
 
@@ -178,6 +178,18 @@ class Tree
         $parent = realpath(dirname($from));
 
         return ($parent === false ? dirname($from) : $parent).DIRECTORY_SEPARATOR.basename($from);
+    }
+
+    /**
+     * Whether a copy's marker names this folder. By the end of the path only
+     * (runs/<id>/staging/acme/foo, trash/acme+foo@1.0.0): what comes before it can
+     * differ for the process that wrote the marker, e.g. a queue worker in a chroot.
+     */
+    public static function names(string $marker, string $from): bool
+    {
+        $end = fn (string $path): ?string => preg_replace('#^.*?/(?=(?:runs/[^/]+/staging/.+|[^/]+/[^/]+/[^/]+)$)#', '', str_replace('\\', '/', $path));
+
+        return $end($marker) === $end(self::source($from));
     }
 
     /** A link is copied as a link, never followed — see delete(). */

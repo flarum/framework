@@ -46,7 +46,7 @@ class Swapping
          */
         self::forgetFailure($vendorDir, $storage);
 
-        self::write($translator, $vendorDir, ['run' => $runId, 'storage' => $storage, 'direction' => $direction, 'since' => time()]);
+        self::write($translator, $vendorDir, ['run' => $runId, 'storage' => $storage, 'beside' => $storage === self::beside($vendorDir), 'direction' => $direction, 'since' => time()]);
     }
 
     public static function end(TranslatorInterface $translator, string $vendorDir): void
@@ -78,7 +78,28 @@ class Swapping
             return null;
         }
 
-        return ['run' => $id, 'storage' => $data['storage'], 'direction' => ($data['direction'] ?? '') === self::BACK ? self::BACK : self::FORWARD];
+        return ['run' => $id, 'storage' => self::storage($vendorDir, $data['storage'], $id, ($data['beside'] ?? true) === true), 'direction' => ($data['direction'] ?? '') === self::BACK ? self::BACK : self::FORWARD];
+    }
+
+    /**
+     * Where the run is for this process. Whoever wrote the marker may see the
+     * same files under another path (a queue worker in a chroot, a container),
+     * so a storage folder they had beside vendor/ is looked for beside it here.
+     * The recorded path is not even tried then: open_basedir warns about it.
+     *
+     * @param bool $wasBeside true for a marker that does not say, written before 2.1.3.1
+     */
+    protected static function storage(string $vendorDir, string $recorded, string $runId, bool $wasBeside): string
+    {
+        $beside = self::beside($vendorDir);
+
+        // vendor/ can be a link, and is then not beside storage/ by its real path.
+        return $wasBeside && is_dir(StorageDir::of($beside).'/runs/'.$runId) ? $beside : $recorded;
+    }
+
+    protected static function beside(string $vendorDir): string
+    {
+        return dirname($vendorDir).'/storage';
     }
 
     /** Whether a marker file exists at all, readable or not. */

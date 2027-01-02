@@ -273,9 +273,9 @@ final class SwapTest extends TestCase
         return $this->site('vendor/'.Swapper::EARLY_COPY);
     }
 
-    private function loadThrough(string $early): string
+    private function loadThrough(string $early, string $options = ''): string
     {
-        exec('php -r '.escapeshellarg('require "'.$early.'";'), $out);
+        exec("php $options -r ".escapeshellarg('require "'.$early.'";'), $out);
 
         return implode("\n", $out);
     }
@@ -819,15 +819,73 @@ final class SwapTest extends TestCase
         $this->assertNotNull(Swapping::read($this->site('vendor')));
     }
 
+    /**
+     * In a chroot too (a queue worker in Plesk), whose storage path the web server
+     * cannot open: https://discuss.flarum.org/d/40819
+     */
     public function test_a_swap_in_progress_answers_updating(): void
     {
         $lock = $this->site('storage/extension-manager/locks/'.self::RUN.'.lock');
         @mkdir(dirname($lock), 0775, true);
-        exec('php -r '.escapeshellarg('$h = fopen("'.$lock.'", "c"); flock($h, LOCK_EX); sleep(3);').' > /dev/null 2>&1 &');
-        usleep(500_000);
+        $held = fopen($lock, 'c');
+        flock($held, LOCK_EX);
 
         $this->assertSame(Unfinished::UPDATING, Unfinished::respond($this->site('vendor'), [], fn (): Unfinished => $this->unfinished()));
+        $this->markedFromAChroot();
+        $this->assertSame(Unfinished::UPDATING, Unfinished::respond($this->site('vendor'), [], fn (): Unfinished => $this->unfinished()));
         $this->assertSame([], self::$composerCalls);
+    }
+
+    public function test_a_swap_killed_in_a_chroot_is_finished_by_the_next_request(): void
+    {
+        $this->swapKilledAt('stashed', 'acme/p20');
+        $this->assertDirectoryDoesNotExist($this->site('vendor/acme/p20'));
+        $this->markedFromAChroot();
+        $storage = null;
+
+        $answer = Unfinished::respond($this->site('vendor'), [], function (array $marker) use (&$storage): Unfinished {
+            $storage = $marker['storage'];
+
+            return $this->unfinished();
+        });
+
+        $this->assertSame(Unfinished::AGAIN, $answer);
+        $this->assertSame($this->site('storage'), $storage);
+        $this->assertSame('new acme/p30', $this->content('vendor/acme/p30'));
+        $this->assertFalse(Swapping::present($this->site('vendor')));
+    }
+
+    public function test_the_early_bootstrap_finds_the_staged_copy_of_a_swap_in_a_chroot(): void
+    {
+        $this->earlyPackage($this->work('staging/flarum/extension-manager'), 'staged');
+        $early = $this->earlyCopy('2.1.0', '2.1.1');
+        $this->markedFromAChroot();
+
+        $this->assertSame('staged', $this->loadThrough($early, '-d display_errors=1 -d open_basedir='.escapeshellarg($this->site(''))));
+    }
+
+    public function test_a_storage_folder_kept_elsewhere_is_read_from_the_marker(): void
+    {
+        // The old folder kept, with the same runs in it.
+        exec('cp -r '.escapeshellarg($this->site('storage')).' '.escapeshellarg($this->root.'/shared'));
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->root.'/shared', self::RUN);
+
+        $this->assertSame($this->root.'/shared', Swapping::read($this->site('vendor'))['storage'] ?? null);
+
+        $this->earlyPackage($this->work('staging/flarum/extension-manager'), 'the copy left behind');
+        $this->earlyPackage($this->root.'/shared/extension-manager/runs/'.self::RUN.'/staging/flarum/extension-manager', 'staged');
+        $this->assertSame('staged', $this->loadThrough($this->earlyCopy('2.1.0', '2.1.1')));
+    }
+
+    /** The marker as a process writes it that sees the whole site under another path. */
+    private function markedFromAChroot(): void
+    {
+        // A file, so that the other path cannot be created from here either.
+        touch($this->root.'/outside');
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN);
+        $marker = Swapping::path($this->site('vendor'));
+        $seen = ['storage' => $this->root.'/outside/live/storage'] + json_decode((string) file_get_contents($marker), true);
+        file_put_contents($marker, json_encode($seen));
     }
 
     /** Only Flarum's genuine updater, with the live token, may boot during a swap. */

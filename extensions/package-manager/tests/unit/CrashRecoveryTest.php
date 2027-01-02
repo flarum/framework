@@ -15,6 +15,7 @@ use Flarum\ExtensionManager\Apply\Tree;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -189,13 +190,15 @@ final class CrashRecoveryTest extends TestCase
         $this->assertSame('OLD widget v1', $this->read('trash/acme+widget@1.0.0/file.txt'));
     }
 
-    public function test_a_cross_device_install_killed_while_deleting_its_source_is_finished_on_resume(): void
+    #[TestWith([''])]
+    #[TestWith(['/seen/from/a/chroot/staging/acme/widget'])]
+    public function test_a_cross_device_install_killed_while_deleting_its_source_is_finished_on_resume(string $source): void
     {
         // The whole copy, marker inside, was in
         // vendor/ but staging was half deleted. The resume stashed the NEW
         // version under the old one's stash name, and rollback restored it.
         $this->seedVendor(['acme/widget' => 'NEW widget v2']);
-        touch($this->dir('vendor').'/acme/widget/'.Tree::COPIED);
+        file_put_contents($this->dir('vendor').'/acme/widget/'.Tree::COPIED, $source);
         $this->seedStaging(['acme/widget' => 'NEW widget v2']);
         unlink($this->dir('staging').'/acme/widget/file.txt');
         $this->writeTree($this->dir('trash').'/acme+widget@1.0.0', 'OLD widget v1');

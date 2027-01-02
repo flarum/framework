@@ -124,7 +124,7 @@ class MovedPackage
             $unnamed = $place !== 'vendor' ? 'vendor' : (isset($there['staged']) || ! isset($this->places['staged']) ? 'staged' : 'trash');
 
             foreach ($there as $other => $path) {
-                if ($other !== $place && ($from === '' ? $other === $unnamed : Tree::source($path) === $from)) {
+                if ($other !== $place && ($from === '' ? $other === $unnamed : Tree::names($from, $path))) {
                     unset($whole[$other]);
                 }
             }

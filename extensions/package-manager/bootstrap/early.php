@@ -29,9 +29,14 @@
 
     if (is_array($marker) && is_string($marker['storage'] ?? null) && is_string($marker['run'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,64}$/', $marker['run'])) {
         $staged = $trash = $aside = [];
+        $names = ['extension-manager', 'millwright'];
+        $beside = dirname(__DIR__).'/storage';
+        // As Swapping::storage() does, which cannot be loaded yet.
+        $holdsRun = ($marker['beside'] ?? true) === true && array_filter($names, static fn (string $name): bool => is_dir($beside.'/'.$name.'/runs/'.$marker['run'])) !== [];
+        $storage = $holdsRun ? $beside : $marker['storage'];
 
-        foreach (['extension-manager', 'millwright'] as $name) {
-            $own = $marker['storage'].'/'.$name;
+        foreach ($names as $name) {
+            $own = $storage.'/'.$name;
             $staged[] = $own.'/runs/'.$marker['run'].'/staging/flarum/extension-manager';
 
             if (is_string($trashName) && $trashName !== '' && ! str_contains($trashName, '/')) {
