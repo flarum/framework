@@ -126,6 +126,43 @@ class ListTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('lastSeenSorts')]
+    public function last_seen_sorting_treats_never_seen_users_as_seen_longest_ago(string $sort, array $filter, array $expected)
+    {
+        $this->prepareDatabase([
+            User::class => [
+                ['id' => 3, 'username' => 'seen_recently', 'email' => 'recently@machine.local', 'last_seen_at' => '2026-03-01 00:00:00'],
+                ['id' => 4, 'username' => 'seen_never', 'email' => 'never@machine.local', 'last_seen_at' => null],
+                ['id' => 5, 'username' => 'seen_before', 'email' => 'before@machine.local', 'last_seen_at' => '2026-01-01 00:00:00'],
+                ['id' => 6, 'username' => 'seen_never_either', 'email' => 'either@machine.local', 'last_seen_at' => null],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('GET', '/api/users', [
+                'authenticatedAs' => 1,
+            ])->withQueryParams([
+                'sort' => $sort,
+                'filter' => $filter,
+            ])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $ids = Arr::pluck(json_decode($response->getBody()->getContents(), true)['data'], 'id');
+        $this->assertEquals($expected, array_values(array_intersect($ids, ['3', '4', '5', '6'])));
+    }
+
+    public static function lastSeenSorts(): array
+    {
+        return [
+            'ascending' => ['lastSeenAt', [], ['4', '6', '5', '3']],
+            'descending' => ['-lastSeenAt', [], ['3', '5', '6', '4']],
+            'ascending search' => ['lastSeenAt', ['q' => 'seen'], ['4', '6', '5', '3']],
+            'descending search' => ['-lastSeenAt', ['q' => 'seen'], ['3', '5', '6', '4']],
+        ];
+    }
+
+    #[Test]
     public function group_filter_works()
     {
         $response = $this->send(

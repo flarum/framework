@@ -714,6 +714,10 @@ core:
           join_time:
             title: Joined
 
+          last_seen:
+            never: => core.ref.never
+            title: Last seen
+
           user_actions:
             title: Actions
             edit_user:

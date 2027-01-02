@@ -42,6 +42,19 @@
     }
   }
 
+  &-sort {
+    font-weight: inherit;
+  }
+
+  &-sortIcon {
+    margin-inline-start: 6px;
+    color: var(--muted-color);
+
+    [aria-sort="none"] & {
+      opacity: 0.5;
+    }
+  }
+
   &-totalUsers {
     margin: 0;
   }
