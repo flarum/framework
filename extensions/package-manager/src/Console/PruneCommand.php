@@ -79,7 +79,7 @@ class PruneCommand extends AbstractCommand
         $plan = $pruner->plan(true);
 
         $this->output->writeln(sprintf(
-            'Keeping rollback copies for %d days or the last %d updates, whichever keeps more.',
+            'Days kept: %d. Updates kept: %d. Whichever keeps more applies.',
             $plan['settings']['keepDays'],
             $plan['settings']['keepRuns']
         ));
@@ -99,10 +99,12 @@ class PruneCommand extends AbstractCommand
         }
 
         $this->info(sprintf(
-            'Would remove %d, freeing %s. The trash holds %s now. Nothing was removed (--dry-run).',
+            'Would remove %d, freeing %s (files and folders: %d). The trash holds %s now (files and folders: %d). Nothing was removed (--dry-run).',
             count($plan['remove']),
-            Pruner::human($plan['removeBytes']),
-            Pruner::human((int) $plan['trashBytes'])
+            Pruner::human((int) $plan['removeBytes']),
+            $plan['removeFiles'],
+            Pruner::human((int) $plan['trashBytes']),
+            $plan['trashFiles']
         ));
 
         return 0;

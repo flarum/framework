@@ -64,6 +64,16 @@ class StateTest extends TestCase
         $this->assertContains($response->getStatusCode(), [400, 401, 403]);
     }
 
+    #[Test]
+    public function the_rollback_copies_are_counted_in_files(): void
+    {
+        $response = $this->send($this->request('GET', '/api/extension-manager/trash', ['authenticatedAs' => 1]));
+        $body = json_decode((string) $response->getBody(), true);
+
+        $this->assertSame(0, $body['trashFiles']);
+        $this->assertSame(0, $body['removeFiles']);
+    }
+
     public static function endpoints(): array
     {
         return [

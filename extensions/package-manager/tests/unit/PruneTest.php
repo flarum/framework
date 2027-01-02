@@ -179,7 +179,8 @@ final class PruneTest extends TestCase
 
     public function test_older_than_the_window_is_removed_and_the_run_summary_stays(): void
     {
-        // Defaults: 30 days or the last 5 runs, whichever keeps more.
+        (new Retention($this->mw))->save(30, 5);
+
         foreach (range(1, 7) as $i) {
             $this->makeRun("r$i", 100 - $i, ["acme/p$i@1.0.0"]);
         }
@@ -211,6 +212,63 @@ final class PruneTest extends TestCase
         // 9 days or 2 runs: the days keep more.
         (new Retention($this->mw))->save(9, 2);
         $this->assertSame(['acme+p1@1.0.0'], array_keys($this->removed($this->pruner()->plan())));
+    }
+
+    public function test_by_default_releases_close_together_keep_only_the_last_two_updates(): void
+    {
+        $this->makeRun('r1', 7, ['flarum/core@2.1.0']);
+        $this->makeRun('r2', 5, ['flarum/core@2.1.1']);
+        $this->makeRun('r3', 2, ['flarum/core@2.1.2']);
+
+        $plan = $this->pruner()->plan();
+
+        $this->assertSame(['flarum+core@2.1.0' => 'expired'], $this->removed($plan));
+        $this->assertSame(['flarum+core@2.1.1', 'flarum+core@2.1.2'], array_keys($this->kept($plan)));
+    }
+
+    public function test_runs_that_changed_nothing_do_not_push_out_the_last_updates(): void
+    {
+        $this->makeRun('r1', 40, ['acme/a@1.0.0']);
+        $this->makeRun('r2', 30, ['acme/b@1.0.0']);
+
+        // Nothing to update, or stopped while planning: no journal is ever written.
+        foreach (['r3' => Run::DONE, 'r4' => Run::FAILED, 'r5' => Run::DONE] as $id => $state) {
+            $at = $this->now - (20 - (int) substr($id, 1)) * self::DAY;
+            $this->store->save(new Run($id, $state, 'finalise', [], 0, [], null, null, $at, $at));
+        }
+
+        $this->assertSame(['acme+a@1.0.0', 'acme+b@1.0.0'], array_keys($this->kept($this->pruner()->plan())));
+
+        (new Retention($this->mw))->save(0, 0);
+        $plan = $this->pruner()->plan();
+
+        $this->assertSame(['acme+b@1.0.0'], array_keys($this->kept($plan)), 'the most recent update that changed something');
+        $this->assertSame(['acme+a@1.0.0' => 'expired'], $this->removed($plan));
+    }
+
+    public function test_the_plan_counts_files_and_folders_without_following_links(): void
+    {
+        (new Retention($this->mw))->save(0, 0);
+
+        $this->makeRun('r1', 300, ['acme/a@1.0.0']);
+        $this->makeRun('r2', 200, ['acme/b@1.0.0']);
+
+        mkdir($this->dir.'/checkout');
+        touch($this->dir.'/checkout/one');
+        touch($this->dir.'/checkout/two');
+        symlink($this->dir.'/checkout', $this->mw.'/trash/acme+b@1.0.0/link');
+
+        $plan = $this->pruner()->plan();
+
+        // Each copy is its folder, src/ and one file; the link counts as itself.
+        $this->assertSame(3 + 4, $plan['trashFiles']);
+
+        // The expired copy, and its run folder with the journal and the saved lock.
+        $this->assertSame(3 + 3, $plan['removeFiles']);
+
+        $unmeasured = $this->pruner()->plan(false);
+        $this->assertNull($unmeasured['trashFiles']);
+        $this->assertNull($unmeasured['removeFiles'], 'a prune would otherwise walk what it removes twice');
     }
 
     public function test_a_copy_two_runs_share_is_kept_while_either_needs_it(): void
@@ -428,7 +486,7 @@ final class PruneTest extends TestCase
         $retention = new Retention($this->mw);
 
         $retention->save('abc', '-3');
-        $this->assertSame(['keepDays' => 30, 'keepRuns' => 5], $retention->settings());
+        $this->assertSame(['keepDays' => 1, 'keepRuns' => 2], $retention->settings());
 
         $retention->save('7', 2);
         $this->assertSame(['keepDays' => 7, 'keepRuns' => 2], $retention->settings());

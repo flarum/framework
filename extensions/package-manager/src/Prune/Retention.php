@@ -20,8 +20,12 @@ namespace Flarum\ExtensionManager\Prune;
  */
 class Retention
 {
-    public const DEFAULT_DAYS = 30;
-    public const DEFAULT_RUNS = 5;
+    /*
+     * Shared hosts limit the number of files, and a Flarum release replaces about
+     * 5,000. Every update inside the days is kept, so the days stay short.
+     */
+    public const DEFAULT_DAYS = 1;
+    public const DEFAULT_RUNS = 2;
 
     public function __construct(protected string $dir)
     {
