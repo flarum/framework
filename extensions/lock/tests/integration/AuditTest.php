@@ -83,4 +83,22 @@ class AuditTest extends TestCase
             'discussion_id' => 2,
         ]);
     }
+
+    #[Test]
+    public function creating_an_unlocked_discussion_is_not_logged_as_an_unlock()
+    {
+        $this->sendSuccessfulRequest('POST', '/api/discussions', [
+            'json' => [
+                'data' => [
+                    'attributes' => [
+                        'title' => 'A new discussion',
+                        'content' => 'Hello',
+                        'isLocked' => false,
+                    ],
+                ],
+            ],
+        ], 201);
+
+        $this->assertLogDoesntExist('discussion.unlocked');
+    }
 }
