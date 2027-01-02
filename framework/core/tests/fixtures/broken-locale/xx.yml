@@ -1,0 +1,4 @@
+core:
+  email:
+    security_advisories:
+      subject: "{broken"

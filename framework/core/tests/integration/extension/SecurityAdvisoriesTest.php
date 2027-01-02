@@ -9,6 +9,7 @@
 
 namespace Flarum\Tests\integration\extension;
 
+use Flarum\Extend;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Extension\SecurityAdvisoriesFetcher;
 use Flarum\Locale\TranslatorInterface;
@@ -176,14 +177,12 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
             ],
             'group_user' => [['group_id' => 1, 'user_id' => 3], ['group_id' => 1, 'user_id' => 4]],
         ]);
+        $this->extend(new Extend\Locales(__DIR__.'/../../fixtures/broken-locale'));
         $this->setting(SecurityAdvisoriesFetcher::NOTIFY_ADMINS_SETTING, '1');
         $this->packagistAnswers($this->coreAdvisory(), $this->coreAdvisory());
 
-        $container = $this->app()->getContainer();
-        $container->make('translator')->addResource('array', ['core.email.security_advisories.subject' => '{broken'], 'xx', 'messages+intl-icu');
-
         $sent = [];
-        $container->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event) use (&$sent): void {
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event) use (&$sent): void {
             $sent[] = $event->message->getTo()[0]->getAddress();
         });
 
