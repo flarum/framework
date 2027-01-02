@@ -9,8 +9,15 @@
 
 namespace Flarum\Mcp\Tests\integration\tools;
 
+use Carbon\Carbon;
+use Flarum\Api\Context;
+use Flarum\Api\Resource\DiscussionResource;
+use Flarum\Api\Schema;
+use Flarum\Discussion\Discussion;
+use Flarum\Extend;
 use Flarum\Group\Group;
 use Flarum\Mcp\Testing\McpTestCase;
+use Flarum\Post\Post;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -102,6 +109,60 @@ class DescribeApiTest extends McpTestCase
 
         // can('delete') needs the discussion: left to the call.
         $this->assertContains('delete', $operations(2)['discussions']);
+    }
+
+    #[Test]
+    public function a_field_whose_gate_needs_the_model_is_not_described_as_unwritable(): void
+    {
+        $this->prepareDatabase([
+            Discussion::class => [['id' => 1, 'title' => 'Mine', 'user_id' => 2, 'first_post_id' => 1, 'last_post_number' => 1, 'comment_count' => 1, 'participant_count' => 1, 'created_at' => Carbon::now()->subMinute(), 'last_posted_at' => Carbon::now()->subMinute()]],
+            Post::class => [['id' => 1, 'number' => 1, 'discussion_id' => 1, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>Mine</p></t>', 'created_at' => Carbon::now()->subMinute()]],
+        ]);
+
+        $writable = fn (int $userId, string $type, string $kind = 'attributes'): array => array_column(
+            $this->toolOutput($this->callTool('describe_api', ['type' => $type], $this->bearer($this->developerToken($userId))))[$kind],
+            'writable',
+            'name'
+        );
+
+        // The author may rename and edit their own, which a blank model can't show.
+        $this->assertSame(['create' => true, 'update' => 'depends'], $writable(2, 'discussions')['title']);
+        $this->assertSame(['create' => true, 'update' => 'depends'], $writable(2, 'posts')['content']);
+
+        // Decided without the discussion, so still a plain answer.
+        $this->assertSame(['create' => true, 'update' => true], $writable(1, 'discussions')['title']);
+
+        // Only comments have editable content, whoever asks.
+        $this->assertSame(['create' => true, 'update' => 'depends'], $writable(1, 'posts')['content']);
+
+        // writableOnCreate() never allows an update.
+        $this->assertSame(['create' => true, 'update' => false], $writable(2, 'posts', 'relationships')['discussion']);
+
+        $auth = $this->bearer($this->developerToken(2));
+        // The post first: renaming adds an event post, which flood control counts.
+        $this->toolOutput($this->callTool('update_resource', ['type' => 'posts', 'id' => '1', 'attributes' => ['content' => 'Edited']], $auth));
+        $this->toolOutput($this->callTool('update_resource', ['type' => 'discussions', 'id' => '1', 'attributes' => ['title' => 'Renamed']], $auth));
+
+        $this->assertSame('Renamed', Discussion::query()->findOrFail(1)->title);
+        $this->assertSame('Edited', Post::query()->findOrFail(1)->content);
+    }
+
+    #[Test]
+    public function a_gate_that_does_not_type_its_model_is_described_the_same(): void
+    {
+        $this->extend(
+            (new Extend\ApiResource(DiscussionResource::class))
+                ->fields(fn (): array => [
+                    Schema\Str::make('untyped')->writable(fn ($model, Context $context): bool => $context->getActor()->can('rename', $model)),
+                    Schema\Str::make('adminOnly')->writable(fn ($model, Context $context): bool => $context->getActor()->isAdmin()),
+                ])
+        );
+
+        $discussions = $this->toolOutput($this->callTool('describe_api', ['type' => 'discussions'], $this->bearer($this->developerToken(2))));
+        $writable = array_column($discussions['attributes'], 'writable', 'name');
+
+        $this->assertSame('depends', $writable['untyped']['update']);
+        $this->assertFalse($writable['adminOnly']['update']);
     }
 
     #[Test]
