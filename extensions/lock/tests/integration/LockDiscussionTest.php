@@ -79,6 +79,44 @@ class LockDiscussionTest extends TestCase
     }
 
     /**
+     * @return array<string, array{array<string, bool>, bool, list<array{locked: bool}>}>
+     */
+    public static function newDiscussions(): array
+    {
+        return [
+            'not mentioning the lock' => [[], false, []],
+            'unlocked' => [['isLocked' => false], false, []],
+            'locked' => [['isLocked' => true], true, [['locked' => true]]],
+        ];
+    }
+
+    /**
+     * @param array<string, bool> $attributes
+     * @param list<array{locked: bool}> $eventPosts
+     */
+    #[Test]
+    #[DataProvider('newDiscussions')]
+    public function creating_a_discussion_adds_an_event_post_only_when_it_starts_locked(array $attributes, bool $locked, array $eventPosts)
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/discussions', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['type' => 'discussions', 'attributes' => ['title' => 'A new discussion', 'content' => 'Hello'] + $attributes]],
+            ])
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(201, $response->getStatusCode(), $body);
+
+        $data = json_decode($body, true)['data'];
+
+        $this->assertSame($locked, $data['attributes']['isLocked']);
+        $this->assertSame($locked, Discussion::query()->findOrFail($data['id'])->is_locked);
+        $this->assertSame($eventPosts, Post::query()->where('discussion_id', $data['id'])->where('type', DiscussionLockedPost::$type)->get()->pluck('content')->all());
+    }
+
+    /**
      * @return array<string, array{array<string, string>}>
      */
     public static function unrelatedMembers(): array
