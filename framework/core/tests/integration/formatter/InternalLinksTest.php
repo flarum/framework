@@ -374,6 +374,98 @@ class InternalLinksTest extends TestCase
     }
 
     #[Test]
+    public function a_same_page_fragment_is_ours()
+    {
+        // `[Jump](#setup)` stays on the page it was read on. It is not a link
+        // off the forum, so it must not be marked as user-generated content.
+        $this->extension('flarum-markdown');
+
+        $html = $this->render('[Jump](#setup)');
+
+        $this->assertStringContainsString('href="#setup"', $html);
+        $this->assertStringContainsString('UrlLink--internal', $html);
+        $this->assertStringContainsString('rel="noopener"', $html);
+        $this->assertStringContainsString('target="_self"', $html);
+        $this->assertStringNotContainsString('nofollow', $html);
+        $this->assertStringNotContainsString('ugc', $html);
+    }
+
+    #[Test]
+    public function an_encoded_same_page_fragment_is_ours()
+    {
+        $this->extension('flarum-markdown');
+
+        $html = $this->render('[Jump](#set%20up)');
+
+        $this->assertStringContainsString('UrlLink--internal', $html);
+        $this->assertStringNotContainsString('nofollow', $html);
+    }
+
+    #[Test]
+    public function a_bare_hash_is_not_claimed_as_ours()
+    {
+        $this->extension('flarum-markdown');
+
+        $html = $this->render('[nowhere](#)');
+
+        $this->assertStringContainsString('nofollow', $html);
+        $this->assertStringNotContainsString('UrlLink--internal', $html);
+    }
+
+    #[Test]
+    public function a_fragment_with_a_second_hash_is_ours()
+    {
+        $this->extension('flarum-markdown');
+
+        $html = $this->render('[Jump](#setup#appendix)');
+
+        $this->assertStringContainsString('href="#setup#appendix"', $html);
+        $this->assertStringContainsString('UrlLink--internal', $html);
+        $this->assertStringNotContainsString('nofollow', $html);
+        $this->assertStringNotContainsString('ugc', $html);
+    }
+
+    #[Test]
+    public function a_fragment_with_a_space_is_ours()
+    {
+        // Litedown's inline-link pattern rejects an unquoted destination that
+        // contains a raw space, so "[Jump](#set up)" stays literal text
+        // before the URL filter runs. Stored markup skips that parse and
+        // hands the raw space to the renderer. It names the same anchor.
+        $formatter = $this->app()->getContainer()->make(Formatter::class);
+
+        foreach (['#set up', '#set'."\u{00A0}".'up'] as $url) {
+            $html = $formatter->render('<r><URL url="'.$url.'">bad</URL></r>');
+
+            $this->assertStringContainsString('href="'.$url.'"', $html);
+            $this->assertStringContainsString('UrlLink--internal', $html);
+            $this->assertStringNotContainsString('nofollow', $html);
+        }
+    }
+
+    #[Test]
+    public function a_javascript_link_is_not_claimed_as_ours()
+    {
+        // TextFormatter rejects this scheme while parsing Markdown, so the
+        // stored URL is what reaches the classifier.
+        $formatter = $this->app()->getContainer()->make(Formatter::class);
+        $html = $formatter->render('<r><URL url="javascript:alert(1)">script</URL></r>');
+
+        $this->assertStringNotContainsString('UrlLink--internal', $html);
+    }
+
+    #[Test]
+    public function a_fragment_on_another_site_is_not_ours()
+    {
+        $this->extension('flarum-markdown');
+
+        $html = $this->render('[away](https://example.com/page#setup)');
+
+        $this->assertStringContainsString('nofollow', $html);
+        $this->assertStringNotContainsString('UrlLink--internal', $html);
+    }
+
+    #[Test]
     public function a_discussion_link_is_shown_as_the_discussion_it_points_at()
     {
         // A pasted address is unreadable in a sentence. What the reader cares

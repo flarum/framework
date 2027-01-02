@@ -37,6 +37,10 @@ export default function routeInternalLinks() {
 
     if (!href) return;
 
+    // A hash-only href is this document, even with a second hash. Returning
+    // here lets the browser scroll; Mithril would only rewrite the address.
+    if (href.startsWith('#')) return;
+
     let url: URL;
 
     try {
