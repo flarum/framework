@@ -9,8 +9,10 @@
 
 namespace Flarum\Api\Endpoint\Concerns;
 
+use Flarum\Api\Precognition;
 use Flarum\Api\Schema\Concerns\HasValidationRules;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Translation\ArrayLoader;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\Factory;
@@ -65,6 +67,17 @@ trait SavesAndValidatesData
             $attributes = array_merge($attributes, $field->getValidationAttributes($context));
         }
 
+        $only = $this->precognitiveFields($context);
+
+        if ($only !== null && array_intersect($only, array_keys($context->fields($context->resource))) !== []) {
+            // An overridden `getValidationRules()` may add nested keys such as `name.*`.
+            $rules = array_map(fn (array $typeRules): array => array_filter(
+                $typeRules,
+                fn (string $key): bool => in_array(Str::before($key, '.'), $only, true),
+                ARRAY_FILTER_USE_KEY
+            ), $rules);
+        }
+
         if (method_exists($collection, 'validationFactory')) {
             $factory = $collection->validationFactory();
         } else {
@@ -86,6 +99,14 @@ trait SavesAndValidatesData
 
         $this->validate('attributes', $attributeValidator);
         $this->validate('relationships', $relationshipValidator);
+    }
+
+    /**
+     * @return string[]|null null validates every field
+     */
+    protected function precognitiveFields(Context $context): ?array
+    {
+        return Precognition::active($context->request) ? Precognition::validateOnly($context->request) : null;
     }
 
     /**

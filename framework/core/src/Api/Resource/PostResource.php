@@ -115,13 +115,15 @@ class PostResource extends AbstractDatabaseResource
                     'user',
                     'discussion',
                     'discussion.lastPostedUser'
-                ]),
+                ])
+                ->precognitive(),
             Endpoint\Update::make()
                 ->authenticated()
                 ->defaultInclude([
                     'editedUser',
                     'discussion'
-                ]),
+                ])
+                ->precognitive(),
             Endpoint\Delete::make()
                 ->authenticated()
                 ->can('delete'),

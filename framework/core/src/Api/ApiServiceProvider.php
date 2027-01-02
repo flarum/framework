@@ -84,6 +84,8 @@ class ApiServiceProvider extends AbstractServiceProvider
             ];
         });
 
+        $this->container->singleton('flarum.api.precognition_throttler', PrecognitionThrottler::class);
+
         $this->container->bind(ThrottleApi::class, function (Container $container): ThrottleApi {
             return new ThrottleApi($container->make('flarum.api.throttlers'));
         });
@@ -103,6 +105,7 @@ class ApiServiceProvider extends AbstractServiceProvider
                 'flarum.api.route_resolver',
                 'flarum.api.check_for_maintenance',
                 HttpMiddleware\CheckCsrfToken::class,
+                Middleware\HandlePrecognitiveRequests::class,
                 Middleware\ThrottleApi::class,
                 Middleware\RecordFailedLogins::class,
                 Middleware\RecordPasswordResetRequests::class,
@@ -160,6 +163,8 @@ class ApiServiceProvider extends AbstractServiceProvider
                 // would do it inside a long-running queue worker, from the
                 // sources it booted with (see RecompileFrontendAssets::markDirty()).
                 Middleware\AddAssetsRevisionHeader::class,
+                // Internal calls inherit the browser's headers, `Precognition` included.
+                Middleware\HandlePrecognitiveRequests::class,
             ];
         });
 

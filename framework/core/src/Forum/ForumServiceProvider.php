@@ -86,6 +86,7 @@ class ForumServiceProvider extends AbstractServiceProvider
                 'flarum.forum.route_resolver',
                 'flarum.forum.check_for_maintenance',
                 HttpMiddleware\CheckCsrfToken::class,
+                HttpMiddleware\RefusePrecognitiveRequests::class,
                 HttpMiddleware\ShareErrorsFromSession::class,
                 HttpMiddleware\FlarumPromotionHeader::class,
                 HttpMiddleware\ReferrerPolicyHeader::class,

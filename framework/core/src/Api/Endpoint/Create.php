@@ -10,6 +10,7 @@
 namespace Flarum\Api\Endpoint;
 
 use Flarum\Api\Context;
+use Flarum\Api\Endpoint\Concerns\HandlesPrecognition;
 use Flarum\Api\Endpoint\Concerns\HasAuthorization;
 use Flarum\Api\Endpoint\Concerns\HasCustomHooks;
 use Flarum\Api\Endpoint\Concerns\IncludesData;
@@ -31,6 +32,7 @@ class Create extends Endpoint
     use IncludesData;
     use HasAuthorization;
     use HasCustomHooks;
+    use HandlesPrecognition;
 
     public static function make(?string $name = null): static
     {
@@ -45,32 +47,14 @@ class Create extends Endpoint
                     return null;
                 }
 
-                $collection = $context->collection;
+                [$context, $data] = $this->parseAndValidate($context);
 
-                if (! $collection instanceof Creatable) {
-                    throw new RuntimeException(
-                        sprintf('%s must implement %s', get_class($collection), Creatable::class),
-                    );
-                }
-
-                $this->callBeforeHook($context);
-
-                $data = $this->parseData($context);
-
-                /** @var AbstractResource $resource */
-                $resource = $context->resource($data['type']);
-
-                $context = $context
-                    ->withResource($resource)
-                    ->withModel($model = $collection->newModel($context));
-
-                $this->assertFieldsValid($context, $data);
-                $this->fillDefaultValues($context, $data);
-                $this->deserializeValues($context, $data);
-                $this->assertDataValid($context, $data);
                 $this->setValues($context, $data);
 
-                $context = $context->withModel($model = $resource->createAction($model, $context));
+                /** @var AbstractResource $resource */
+                $resource = $context->resource;
+
+                $context = $context->withModel($model = $resource->createAction($context->model, $context));
 
                 $this->saveFields($context, $data);
 
@@ -84,6 +68,43 @@ class Create extends Endpoint
                     ->withStatus(201)
                     ->withHeader('Location', $document['data']['links']['self']);
             });
+    }
+
+    protected function validatePrecognitive(Context $context): void
+    {
+        $this->parseAndValidate($context);
+    }
+
+    /**
+     * @return array{Context, array<string, mixed>}
+     */
+    protected function parseAndValidate(Context $context): array
+    {
+        $collection = $context->collection;
+
+        if (! $collection instanceof Creatable) {
+            throw new RuntimeException(
+                sprintf('%s must implement %s', get_class($collection), Creatable::class),
+            );
+        }
+
+        $this->callBeforeHook($context);
+
+        $data = $this->parseData($context);
+
+        /** @var AbstractResource $resource */
+        $resource = $context->resource($data['type']);
+
+        $context = $context
+            ->withResource($resource)
+            ->withModel($collection->newModel($context));
+
+        $this->assertFieldsValid($context, $data);
+        $this->fillDefaultValues($context, $data);
+        $this->deserializeValues($context, $data);
+        $this->assertDataValid($context, $data);
+
+        return [$context, $data];
     }
 
     final protected function fillDefaultValues(Context $context, array &$data): void

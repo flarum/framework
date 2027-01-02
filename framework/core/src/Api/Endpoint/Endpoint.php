@@ -95,6 +95,14 @@ class Endpoint implements \Tobyz\JsonApiServer\Endpoint\Endpoint
         return $this;
     }
 
+    /**
+     * Use `HandlesPrecognition` to support precognitive requests: without it, they would run the action.
+     */
+    public function isPrecognitive(): bool
+    {
+        return false;
+    }
+
     public function process(Context $context): mixed
     {
         if (! $this->action) {
@@ -105,9 +113,9 @@ class Endpoint implements \Tobyz\JsonApiServer\Endpoint\Endpoint
     }
 
     /**
-     * @param Context $context
+     * The steps before the action, shared by real requests and dry runs.
      */
-    public function handle(\Tobyz\JsonApiServer\Context $context): ?Response
+    protected function authorizedContext(Context $context): Context
     {
         if (! isset($this->method, $this->path)) {
             throw new RuntimeException('No route defined for endpoint ['.static::class.']');
@@ -135,6 +143,16 @@ class Endpoint implements \Tobyz\JsonApiServer\Endpoint\Endpoint
         if (! $this->isVisible($context)) {
             throw new ForbiddenException();
         }
+
+        return $context;
+    }
+
+    /**
+     * @param Context $context
+     */
+    public function handle(\Tobyz\JsonApiServer\Context $context): ?Response
+    {
+        $context = $this->authorizedContext($context);
 
         $data = $this->process($context);
 

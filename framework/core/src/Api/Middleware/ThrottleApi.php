@@ -9,6 +9,7 @@
 
 namespace Flarum\Api\Middleware;
 
+use Flarum\Api\Precognition;
 use Flarum\Post\Exception\FloodingException;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -33,6 +34,11 @@ class ThrottleApi implements Middleware
 
     public function throttle(Request $request): bool
     {
+        if (Precognition::active($request)) {
+            return ! $request->getAttribute('bypassThrottling')
+                && resolve('flarum.api.precognition_throttler')($request) === true;
+        }
+
         $throttle = false;
         foreach ($this->throttlers as $throttler) {
             $result = $throttler($request);

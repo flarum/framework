@@ -82,6 +82,7 @@ class InstalledApp implements AppInterface
         $pipe->pipe(
             new HttpMiddleware\ResolveRoute($this->container->make('flarum.update.routes'))
         );
+        $pipe->pipe(new HttpMiddleware\RefusePrecognitiveRequests($this->container));
         $pipe->pipe(new HttpMiddleware\ExecuteRoute());
 
         return $pipe;

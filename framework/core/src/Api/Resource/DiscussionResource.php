@@ -87,9 +87,11 @@ class DiscussionResource extends AbstractDatabaseResource
                     'lastPostedUser',
                     'firstPost',
                     'lastPost'
-                ]),
+                ])
+                ->precognitive(),
             Endpoint\Update::make()
-                ->authenticated(),
+                ->authenticated()
+                ->precognitive(),
             Endpoint\Delete::make()
                 ->authenticated()
                 ->can('delete'),
