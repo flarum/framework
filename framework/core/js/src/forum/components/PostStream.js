@@ -295,6 +295,7 @@ export default class PostStream extends Component {
     if (this.stream.paused || this.stream.pagesLoading) return;
 
     this.updateScrubber(top);
+    if (this.isTargetBelowPageEnd(top)) this.stream.index = this.$settlingTargetItem().data('index') + 1;
 
     this.loadPostsIfNeeded(top, this.scrollDirection);
 
@@ -835,7 +836,10 @@ export default class PostStream extends Component {
 
     const $item = this.$settlingTargetItem();
 
-    return !!$item?.length && top >= $(document).height() - $(window).height() - 1 && top < this.targetScrollTop($item) - 1;
+    // On phones, only innerHeight grows when the browser hides its toolbar, and only it shrinks on pinch zoom.
+    const viewportHeight = Math.max($(window).height(), window.innerHeight);
+
+    return !!$item?.length && top >= $(document).height() - viewportHeight - 1 && top < this.targetScrollTop($item) - 1;
   }
 
   /**

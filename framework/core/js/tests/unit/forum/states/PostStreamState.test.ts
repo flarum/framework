@@ -244,6 +244,44 @@ describe('PostStreamState', () => {
     });
   });
 
+  describe('jumping to a post number that is not loaded', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    function startJump() {
+      const { discussion, postIds } = seedStore(
+        40,
+        Array.from({ length: 40 }, (_, i) => i)
+      );
+      const state = new PostStreamState(discussion, postsFor(postIds.slice(0, 20)));
+      let respond!: () => void;
+      jest.spyOn(app.store, 'find').mockReturnValue(new Promise((resolve) => (respond = () => resolve(postsFor(postIds.slice(20))))) as any);
+
+      return { state, jump: state.goToNumber(35, true), respond };
+    }
+
+    test('asks for the scroll only once the post has loaded', async () => {
+      const { state, jump, respond } = startJump();
+      expect(state.needsScroll).toBe(false);
+
+      respond();
+      await jump;
+
+      expect(state.needsScroll).toBe(true);
+    });
+
+    test('does not ask for the scroll when another jump has replaced it', async () => {
+      const { state, jump, respond } = startJump();
+      await state.goToIndex(0);
+      // As the component does when it starts the second jump.
+      state.needsScroll = false;
+
+      respond();
+      await jump;
+
+      expect(state.needsScroll).toBe(false);
+    });
+  });
+
   // Regression tests for #4717 — catching up after a missed-event gap.
   //
   // update() guards on viewingEnd(), which tolerates a drift of at most one

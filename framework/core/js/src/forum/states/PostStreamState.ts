@@ -174,10 +174,17 @@ export default class PostStreamState {
 
     this.paused = true;
 
-    this.loadPromise = this.loadNearNumber(number).catch(() => this.loadFailed());
+    const target = { number };
 
-    this.needsScroll = true;
-    this.targetPost = { number };
+    // A redraw before the post has loaded would start the jump without it.
+    this.needsScroll = false;
+    this.targetPost = target;
+    this.loadPromise = this.loadNearNumber(number)
+      .then(() => {
+        if (this.targetPost === target) this.needsScroll = true;
+      })
+      .catch(() => this.loadFailed());
+
     this.animateScroll = !noAnimation;
     this.number = number;
 

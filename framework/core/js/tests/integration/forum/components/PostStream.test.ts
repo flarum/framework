@@ -1,5 +1,6 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import PostStream from '../../../../src/forum/components/PostStream';
+import PostStreamScrubber from '../../../../src/forum/components/PostStreamScrubber';
 import PostStreamState from '../../../../src/forum/states/PostStreamState';
 import Discussion from '../../../../src/common/models/Discussion';
 import Post from '../../../../src/common/models/Post';
@@ -606,10 +607,12 @@ describe('PostStream position sync (immediate emit + settling lifecycle)', () =>
 describe('PostStream jump position', () => {
   const postHeight = 100;
   const viewport = 800;
+  const originalInnerHeight = window.innerHeight;
   let nextId = 3000;
   let container: HTMLElement;
   let onPositionChange: jest.Mock;
   let shown: boolean;
+  let scrubber: any;
 
   function seed(postCount: number, loaded: number) {
     const base = nextId;
@@ -645,14 +648,23 @@ describe('PostStream jump position', () => {
     return { discussion, stream };
   }
 
-  function mount(discussion: Discussion, stream: PostStreamState): any {
+  function mount(discussion: Discussion, stream: PostStreamState, withScrubber = false): any {
     let vnode: any;
+    let scrubberVnode: any;
     container = document.createElement('div');
     document.body.appendChild(container);
     onPositionChange = jest.fn();
     shown = true;
-    m.mount(container, { view: () => shown && (vnode = m(PostStream, { discussion, stream, onPositionChange })) });
+    // The scrubber comes first, as the page sidebar does.
+    m.mount(container, {
+      view: () =>
+        shown && [
+          withScrubber && (scrubberVnode = m(PostStreamScrubber, { stream })),
+          (vnode = m(PostStream, { discussion, stream, onPositionChange })),
+        ],
+    });
 
+    scrubber = scrubberVnode?.state;
     const instance = vnode.state;
     instance.getMarginTop = () => 0;
 
@@ -661,15 +673,20 @@ describe('PostStream jump position', () => {
 
   // Stacks the rendered items, postHeight apart, and clamps scrolling to the
   // end of the page as a browser does. Items no longer in the page measure 0.
-  function layOut() {
+  // The page ends by window.innerHeight, which a phone's toolbar changes.
+  function layOut(headerHeight = 0) {
     const items = () => Array.from(container.querySelectorAll('.PostStream-item'));
-    const pageHeight = () => items().length * postHeight;
+    const pageHeight = () => headerHeight + items().length * postHeight;
     const isViewport = (el: any) => el === window || el === document || el === document.documentElement || el === document.body;
 
     jest.spyOn($.fn, 'offset').mockImplementation(function (this: JQuery) {
-      return { top: Math.max(0, items().indexOf(this[0] as Element)) * postHeight, left: 0 };
+      const i = items().indexOf(this[0] as Element);
+
+      return { top: i < 0 ? 0 : headerHeight + i * postHeight, left: 0 };
     } as any);
     jest.spyOn($.fn, 'outerHeight').mockImplementation(function (this: JQuery) {
+      if ((this[0] as Element)?.classList?.contains('Scrubber-scrollbar')) return viewport;
+
       return items().includes(this[0] as Element) ? postHeight : 0;
     } as any);
     jest.spyOn($.fn, 'height').mockImplementation(function (this: JQuery) {
@@ -679,7 +696,7 @@ describe('PostStream jump position', () => {
     } as any);
     jest.spyOn($.fn, 'scrollTop').mockImplementation(function (this: JQuery, value?: number) {
       if (value === undefined) return window.scrollY;
-      if (isViewport(this[0])) window.scrollY = Math.min(Math.max(0, value), pageHeight() - viewport);
+      if (isViewport(this[0])) window.scrollY = Math.min(Math.max(0, value), pageHeight() - window.innerHeight);
 
       return this;
     } as any);
@@ -687,15 +704,214 @@ describe('PostStream jump position', () => {
 
   const emitted = () => onPositionChange.mock.calls.map((call) => call[0]);
 
-  beforeEach(() => {
+  // goToNumber() leaves a redraw queued, which would run during the next test.
+  async function finishQueuedRedraws() {
+    const probe = document.createElement('div');
+
+    await new Promise<void>((resolve) => {
+      m.mount(probe, { view: () => m('div', { onupdate: () => resolve() }) });
+      m.redraw();
+    });
+    m.mount(probe, null);
+  }
+
+  beforeEach(async () => {
+    window.innerHeight = viewport;
     if (!app.session) app.boot();
+    await finishQueuedRedraws();
   });
 
   afterEach(() => {
     m.mount(container, null);
     container.remove();
     jest.restoreAllMocks();
+    window.innerHeight = originalInnerHeight;
     window.scrollY = 0;
+  });
+
+  // The test env's synchronous requestAnimationFrame overflows jQuery's scheduler.
+  function applyAnimationsAtOnce() {
+    jest.spyOn($.fn, 'animate').mockImplementation(function (this: JQuery, style: any) {
+      return this.css(style);
+    } as any);
+  }
+
+  // The toggle shown on phones, then the handle's info shown on desktop.
+  const readouts = () => Array.from(container.querySelectorAll('.Scrubber-index'), (element) => element.textContent);
+  const scrubberHeight = (part: string) => parseFloat((container.querySelector(`.Scrubber-${part}`) as HTMLElement).style.height);
+  const pageEnd = () => container.querySelectorAll('.PostStream-item').length * postHeight - window.innerHeight;
+
+  // Jumps to a post that isn't loaded, with redraws while its page is being fetched.
+  async function jumpWithEarlyRedraws(postCount: number, number: number) {
+    const { discussion, stream } = seed(postCount, 20);
+    const instance = mount(discussion, stream, true);
+    layOut();
+    applyAnimationsAtOnce();
+
+    const page = discussion.postIds().slice(postCount - 20).map((id) => app.store.getById<Post>('posts', id));
+    let respond!: () => void;
+    jest.spyOn(app.store, 'find').mockReturnValue(new Promise((resolve) => (respond = () => resolve(page))) as any);
+    const scrollToItem = jest.spyOn(instance, 'scrollToItem');
+
+    const jump = stream.goToNumber(number, true);
+    m.redraw.sync();
+    m.redraw.sync();
+    respond();
+    await jump;
+    m.redraw.sync();
+    // The scrubber's update is queued before this resolves.
+    await scrollToItem.mock.results[0].value;
+
+    return instance;
+  }
+
+  it('highlights the target when the stream redraws while its post is loading', async () => {
+    await jumpWithEarlyRedraws(60, 50);
+
+    expect(Array.from(container.querySelectorAll('.flash'), (item) => item.getAttribute('data-number'))).toEqual(['50']);
+  });
+
+  it('animates the scrubber once when the stream redraws while the post is loading', async () => {
+    await jumpWithEarlyRedraws(60, 50);
+
+    const animated = ($.fn.animate as unknown as jest.Mock).mock.contexts;
+    expect(animated.filter((context: any) => context.is('.Scrubber-before'))).toHaveLength(1);
+  });
+
+  it('shows the target on the scrubber when the stream redraws while its post is loading', async () => {
+    await jumpWithEarlyRedraws(60, 50);
+
+    // Post 50 is the tenth of the loaded page, posts 41 to 60.
+    expect(window.scrollY).toBe(900);
+    expect(readouts()).toEqual(['50', '50']);
+    // 49 posts above the handle, each 1/60 of the track.
+    expect(scrubberHeight('before')).toBeCloseTo((49 * 100) / 60);
+  });
+
+  it('shows the target on the scrubber when the discussion ends before it can reach the top', async () => {
+    await jumpWithEarlyRedraws(60, 60);
+
+    expect(window.scrollY).toBe(pageEnd());
+    expect(readouts()).toEqual(['60', '60']);
+    expect(scrubberHeight('after')).toBeCloseTo(0);
+  });
+
+  // Runs the scroll handlers in page order: the scrubber's comes first, so it
+  // shows a position only once a second event follows.
+  function handleScroll(instance: any, ...positions: number[]) {
+    positions.forEach((position) => {
+      window.scrollY = position;
+      scrubber.scrollListener.update();
+      instance.onscroll();
+    });
+  }
+
+  it('keeps showing a target that cannot reach the top when the page scrolls while the jump settles', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 60);
+
+    handleScroll(instance, pageEnd(), pageEnd());
+
+    expect(readouts()).toEqual(['60', '60']);
+    expect(scrubberHeight('after')).toBeCloseTo(0);
+  });
+
+  it('keeps showing the target when the browser briefly reports its position beyond the end of the page', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 60);
+
+    // As Safari on iOS does. Post 60 is at 1900; a fraction less leaves post 59 first in the viewport.
+    handleScroll(instance, pageEnd(), 1899.9, pageEnd());
+
+    expect(readouts()).toEqual(['60', '60']);
+  });
+
+  it('follows the page once the target is scrolled out of view while the jump settles', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 60);
+
+    // Halfway through post 43, the third of the loaded page, as by dragging the browser's scrollbar.
+    handleScroll(instance, 250, 250);
+
+    expect(readouts()).toEqual(['43', '43']);
+  });
+
+  it.each([
+    { target: 50, scrollY: 650, shows: '47' },
+    { target: 60, scrollY: 1150, shows: '52' },
+  ])('follows the page once it moves while target $target is still in view', async ({ target, scrollY, shows }) => {
+    const instance = await jumpWithEarlyRedraws(60, target);
+
+    handleScroll(instance, scrollY, scrollY);
+
+    expect(readouts()).toEqual([shows, shows]);
+  });
+
+  it("keeps showing and naming the target at the end of the page when a phone's browser hides its toolbar", async () => {
+    const instance = await jumpWithEarlyRedraws(60, 60);
+
+    window.innerHeight = viewport + 60;
+    handleScroll(instance, pageEnd(), pageEnd());
+    instance.endSettling();
+
+    expect(readouts()).toEqual(['60', '60']);
+    expect(emitted().pop()).toBe(60);
+  });
+
+  it('keeps showing and naming the target at the end of the page when pinch zoom shrinks window.innerHeight', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 60);
+    const end = pageEnd();
+
+    window.innerHeight = viewport / 2;
+    handleScroll(instance, end, end);
+    instance.endSettling();
+
+    expect(readouts()).toEqual(['60', '60']);
+    expect(emitted().pop()).toBe(60);
+  });
+
+  it('skips a post with less than a pixel left in the viewport once the jump has settled', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 50);
+
+    instance.endSettling();
+    handleScroll(instance, 899.5, 899.5);
+
+    expect(readouts()).toEqual(['50', '50']);
+  });
+
+  it('keeps showing the target when a layout shift moves it and the browser rounds the scroll position', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 50);
+
+    layOut(200);
+    instance.reScrollToTarget();
+    expect(window.scrollY).toBe(1100);
+    handleScroll(instance, 1099.5, 1099.5);
+
+    expect(readouts()).toEqual(['50', '50']);
+  });
+
+  it('keeps showing the target when the stream scrolls the page for posts loaded above it', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 50);
+
+    instance.stream.visibleStart = 20;
+    m.redraw.sync();
+    handleScroll(instance, 2899.5, 2899.5);
+
+    expect(readouts()).toEqual(['50', '50']);
+  });
+
+  it('follows the viewport, not the reply placeholder, when the page scrolls while a reply jump settles', async () => {
+    const { discussion, stream } = seed(60, 20);
+    stream.reset(40, 60);
+    jest.spyOn(discussion, 'canReply').mockReturnValue(true);
+    jest.spyOn((app as any).composer, 'computedHeight').mockReturnValue(0);
+    const instance = mount(discussion, stream);
+    layOut();
+
+    stream.targetPost = { index: 59, reply: true };
+    await instance.scrollToItem(instance.$replyItem(), false, true, true);
+    expect(window.scrollY).toBe(pageEnd());
+    instance.onscroll();
+
+    // The viewport starts right at the end of post 53; the placeholder would give 61.
+    expect(stream.index).toBe(54);
   });
 
   it('names the target when the loaded posts end before it can reach the top', async () => {
