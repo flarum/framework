@@ -84,7 +84,7 @@ class Tag
 
         $apiDocument = $this->getApiDocument($request, $params);
 
-        if ($page > 1 && isset($apiDocument->data) && empty($apiDocument->data)) {
+        if ($page > 1 && empty($apiDocument->data)) {
             throw new RouteNotFoundException();
         }
 
@@ -123,7 +123,14 @@ class Tag
      */
     protected function getApiDocument(Request $request, array $params): object
     {
-        return json_decode($this->api->withParentRequest($request)->withQueryParams($params)->get('/discussions')->getBody());
+        return json_decode(
+            $this->api
+                ->withoutErrorHandling()
+                ->withParentRequest($request)
+                ->withQueryParams($params)
+                ->get('/discussions')
+                ->getBody()
+        );
     }
 
     protected function getTagsDocument(Request $request, string $slug): object
