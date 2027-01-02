@@ -292,12 +292,23 @@ class TagPageSizeTest extends TestCase
     }
 
     #[Test]
-    public function an_api_error_on_a_later_page_is_not_reported_as_a_missing_page()
+    #[DataProvider('rejectedQueries')]
+    public function a_query_the_api_rejects_answers_with_the_status_of_its_error(array $query, int $status)
     {
         $response = $this->send(
-            $this->request('GET', '/t/plain')->withQueryParams(['q' => ['x'], 'page' => 2])
+            $this->request('GET', '/t/plain')->withQueryParams($query)
         );
 
-        $this->assertNotEquals(404, $response->getStatusCode());
+        $this->assertEquals($status, $response->getStatusCode());
+    }
+
+    public static function rejectedQueries(): array
+    {
+        return [
+            'search term that is not a string' => [['q' => ['x']], 400],
+            'the same on a later page' => [['q' => ['x'], 'page' => 2], 400],
+            'invalid filter value' => [['filter' => ['created' => ['x']]], 422],
+            'page number out of range' => [['page' => '99999999999999999999'], 400],
+        ];
     }
 }
