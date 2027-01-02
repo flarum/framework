@@ -67,7 +67,7 @@ final class MovedPackageTest extends TestCase
         }
 
         if ($marked !== null) {
-            file_put_contents($this->place($marked).'/'.Tree::COPIED, $names === null ? '' : Tree::source($this->place($names)));
+            file_put_contents($this->place($marked).'/'.Tree::COPIED, $names === null ? '' : '/seen/from/a/chroot'.Tree::source($this->place($names)));
         }
 
         $has = ['old' => $op !== Change::ADD, 'new' => $op !== Change::REMOVE];
