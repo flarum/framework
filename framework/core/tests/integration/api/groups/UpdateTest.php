@@ -39,7 +39,7 @@ class UpdateTest extends TestCase
         ]);
     }
 
-    protected function update(array $attributes)
+    protected function update(array $attributes, int $status = 200)
     {
         $this->app()->getContainer()->make(Dispatcher::class)->listen(Renamed::class, function (Renamed $event): void {
             $this->renamed[] = $event;
@@ -58,7 +58,7 @@ class UpdateTest extends TestCase
             ])
         );
 
-        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals($status, $response->getStatusCode(), (string) $response->getBody());
     }
 
     #[Test]
@@ -88,5 +88,20 @@ class UpdateTest extends TestCase
         $this->update(['nameSingular' => 'flarumite', 'namePlural' => 'flarumites', 'color' => '#123456']);
 
         $this->assertCount(0, $this->renamed);
+    }
+
+    #[Test]
+    public function the_colour_can_be_changed_without_sending_the_names()
+    {
+        $this->update(['color' => '#654321']);
+
+        $this->assertSame('#654321', Group::find(10)->color);
+        $this->assertSame('flarumite', Group::find(10)->name_singular);
+    }
+
+    #[Test]
+    public function a_name_cannot_be_emptied()
+    {
+        $this->update(['nameSingular' => ''], 422);
     }
 }

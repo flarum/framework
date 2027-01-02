@@ -39,6 +39,7 @@ import fireApplicationError from './helpers/fireApplicationError';
 import IHistory from './IHistory';
 import IExtender from './extenders/IExtender';
 import AccessToken from './models/AccessToken';
+import ResourceSchema from './models/ResourceSchema';
 import SearchManager from './SearchManager';
 import ThemeMode, { ColorScheme, type ColorSchemeData } from './components/ThemeMode';
 import { fromColorSchemePreference } from './utils/colorSchemePreference';
@@ -223,6 +224,7 @@ export default class Application {
     posts: Post,
     groups: Group,
     notifications: Notification,
+    'resource-schemas': ResourceSchema,
   });
 
   search!: SearchManager;

@@ -12,6 +12,7 @@ namespace Flarum\User\Search\Filter;
 use Flarum\Group\Group;
 use Flarum\Group\ResolvesGroupIdentifiers;
 use Flarum\Search\Database\DatabaseSearchState;
+use Flarum\Search\Filter\DescribesFilter;
 use Flarum\Search\Filter\FilterInterface;
 use Flarum\Search\SearchState;
 use Flarum\Search\ValidateFilterTrait;
@@ -22,7 +23,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 /**
  * @implements FilterInterface<DatabaseSearchState>
  */
-class GroupFilter implements FilterInterface
+class GroupFilter implements FilterInterface, DescribesFilter
 {
     use ResolvesGroupIdentifiers;
     use ValidateFilterTrait;
@@ -30,6 +31,11 @@ class GroupFilter implements FilterInterface
     public function getFilterKey(): string
     {
         return 'group';
+    }
+
+    public function describe(User $actor): ?array
+    {
+        return ['kind' => 'relationship', 'related' => 'groups', 'negatable' => true];
     }
 
     public function filter(SearchState $state, string|array $value, bool $negate): void

@@ -10,8 +10,12 @@
 namespace Flarum\Search;
 
 use Flarum\Database\AbstractModel;
+use Flarum\Foundation\ContainerUtil;
 use Flarum\Search\Database\DatabaseSearchDriver;
+use Flarum\Search\Filter\DescribesFilter;
+use Flarum\Search\Filter\FilterInterface;
 use Flarum\Settings\SettingsRepositoryInterface;
+use Flarum\User\User;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Arr;
 
@@ -67,6 +71,62 @@ class SearchManager
         }
 
         return $defaultDriver->searcher($resourceClass)->search($criteria);
+    }
+
+    /**
+     * Whether the model supports fulltext search, and the filters described to the actor, by key.
+     * Another driver than the database gives none, as it may not support them combined with `q`.
+     *
+     * @param class-string<AbstractModel> $modelClass
+     *
+     * @return array{fulltext: bool, filters: array<string, array<string, mixed>>}
+     */
+    public function describeSearch(string $modelClass, User $actor): array
+    {
+        $driver = $this->driverFor($modelClass);
+
+        if (! $driver instanceof DatabaseSearchDriver) {
+            return ['fulltext' => $driver->supports($modelClass), 'filters' => []];
+        }
+
+        $searcher = $driver->supports($modelClass) ? $driver->searcher($modelClass) : null;
+
+        if (! $searcher instanceof Database\AbstractSearcher) {
+            return ['fulltext' => false, 'filters' => []];
+        }
+
+        return [
+            'fulltext' => $searcher->getFilterManager()->getFulltext() !== null,
+            'filters' => $this->describeFilters($searcher, $actor),
+        ];
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    protected function describeFilters(Database\AbstractSearcher $searcher, User $actor): array
+    {
+        $registered = $this->container->make('flarum.search.filter_descriptions')[$searcher::class] ?? [];
+
+        $described = [];
+
+        foreach ($searcher->getFilterManager()->all() as $key => $filters) {
+            $description = $registered[$key] ?? null;
+
+            if ($description === null) {
+                /** @var DescribesFilter|null $filter */
+                $filter = Arr::first($filters, fn (FilterInterface $filter) => $filter instanceof DescribesFilter);
+                $description = $filter?->describe($actor);
+            } elseif (! is_array($description) || is_callable($description)) {
+                $description = ContainerUtil::wrapCallback($description, $this->container)($actor);
+            }
+
+            if ($description !== null) {
+                $described[$key] = (array) $description;
+            }
+        }
+
+        return $described;
     }
 
     public function searchable(string $resourceClass): bool

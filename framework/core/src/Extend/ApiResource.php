@@ -34,6 +34,8 @@ class ApiResource implements ExtenderInterface
     private array $sorts = [];
     private array $removeSorts = [];
     private array $sort = [];
+    private bool $describable = false;
+    private array $rowAbilities = [];
 
     public function __construct(
         /**
@@ -229,8 +231,66 @@ class ApiResource implements ExtenderInterface
         return $this;
     }
 
+    /**
+     * Opt the resource in to the `resource-schemas` endpoint, which the generic
+     * admin tables and forms read. It may be another extension's resource.
+     *
+     * Whoever can write a field is sent the limits of its rules and, on create, its scalar
+     * default, also when these come from a setting. Of a rule that a closure returns, only
+     * the name is sent. "Can write" means that `writable()` passes or throws (then without
+     * the default). On create, the Create endpoint must also admit the actor. On update, the
+     * Update endpoint must, or the actor can see the attribute of the `edit` row ability.
+     *
+     * No rules are sent for a field with its own `deserialize()` or a custom type that has
+     * one, nor for any field if the resource overrides `mutateDataBeforeValidation()`.
+     *
+     * A rule's condition runs against a blank record and a request without query or body.
+     * One that reads either must check `$context instanceof DescribeContext` and return false,
+     * or throw when its rule relaxes the others (`sometimes`, `numeric`).
+     *
+     * If a closure default always gives a value, make the field optional on create with
+     * `->rule('sometimes', fn (Context $context) => $context->creating())`.
+     */
+    public function describable(): self
+    {
+        $this->describable = true;
+
+        return $this;
+    }
+
+    /**
+     * Name the attributes that say whether a record can be edited or deleted in the
+     * generic admin tables, by default `canEdit` and `canDelete`. A null removes the action.
+     *
+     * @param array<'edit'|'delete', string|null> $abilities
+     */
+    public function rowAbilities(array $abilities): self
+    {
+        $this->rowAbilities = array_merge($this->rowAbilities, $abilities);
+
+        return $this;
+    }
+
     public function extend(Container $container, ?Extension $extension = null): void
     {
+        if ($this->rowAbilities) {
+            $container->extend('flarum.api.resource_row_abilities', function (array $abilities) {
+                $abilities[$this->resourceClass] = array_merge($abilities[$this->resourceClass] ?? [], $this->rowAbilities);
+
+                return $abilities;
+            });
+        }
+
+        if ($this->describable) {
+            $container->extend('flarum.api.describable_resources', function (array $resources) {
+                if (! in_array($this->resourceClass, $resources, true)) {
+                    $resources[] = $this->resourceClass;
+                }
+
+                return $resources;
+            });
+        }
+
         if (! (new ReflectionClass($this->resourceClass))->isAbstract()) {
             $container->extend('flarum.api.resources', function (array $resources): array {
                 if (! in_array($this->resourceClass, $resources, true)) {

@@ -17,7 +17,7 @@ class AccessTokenPolicy extends AbstractPolicy
 {
     public function revoke(User $actor, #[\SensitiveParameter] AccessToken $token): ?string
     {
-        if ($token->user_id === $actor->id || $actor->can('moderateAccessTokens', $token->user)) {
+        if ($token->user_id === $actor->id || $actor->can('moderateAccessTokens', $token->owner)) {
             return $this->allow();
         }
 

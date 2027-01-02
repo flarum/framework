@@ -149,6 +149,27 @@ class RegisterWithRandomUsernameTest extends TestCase
     }
 
     #[Test]
+    public function blank_username_is_rejected_when_randomization_enabled()
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/users', [
+                'json' => [
+                    'data' => [
+                        'attributes' => [
+                            'username' => '',
+                            'nickname' => 'Test User',
+                            'email' => 'test@example.com',
+                            'password' => 'secure_password_123',
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    #[Test]
     public function username_from_the_registration_token_wins_over_a_random_one()
     {
         $response = $this->registerWithToken(['username' => 'provided', 'email' => 'provided@example.com']);

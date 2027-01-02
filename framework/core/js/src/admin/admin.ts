@@ -26,6 +26,7 @@ import './components/DashboardPage';
 import './components/BasicsPage';
 import './components/FormSectionGroup';
 import './components/UserListPage';
+import './components/AccessTokenListPage';
 import './components/EditCustomHeaderModal';
 import './components/PermissionsPage';
 import './components/PermissionDropdown';
@@ -38,5 +39,13 @@ import './components/AnnouncementsWidget';
 import './components/AnnouncementList';
 import './components/AnnouncementItem';
 
+// Core uses these in async chunks only; extensions import them at boot.
+import '../common/resource/inputs/formGroup';
+import '../common/resource/field';
+
+import './resource/definitions/UsersDefinition';
+import './resource/definitions/GroupsDefinition';
+import './resource/definitions/AccessTokensDefinition';
+import './resources';
 import './routes';
 import './AdminApplication';
