@@ -821,7 +821,7 @@ final class SwapTest extends TestCase
 
     /**
      * In a chroot too (a queue worker in Plesk), whose storage path the web server
-     * cannot open: https://discuss.flarum.org/d/40819
+     * cannot open: https://discuss.flarum.org/d/40819.
      */
     public function test_a_swap_in_progress_answers_updating(): void
     {
