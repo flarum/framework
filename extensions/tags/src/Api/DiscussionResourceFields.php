@@ -106,11 +106,19 @@ class DiscussionResourceFields
                         $this->validateTagCount('secondary', $secondaryOrPrimaryChildCount);
                     }
 
-                    // Leaves the hidden tags alone, rather than writing back
-                    // ones that may have been removed since they were read.
                     $discussion->afterSave(function ($discussion) use ($newTagIds, $removedTagIds): void {
-                        $discussion->tags()->detach($removedTagIds);
-                        $discussion->tags()->syncWithoutDetaching($newTagIds);
+                        if ($discussion->wasRecentlyCreated) {
+                            // A new discussion has no pivot rows yet; sync() would read
+                            // them first and, on MariaDB 11.6.2+ with snapshot isolation,
+                            // later foreign-key inserts can fail with error 1020.
+                            $discussion->tags()->attach($newTagIds);
+                        } else {
+                            // Leaves the hidden tags alone, rather than writing back
+                            // ones that may have been removed since they were read.
+                            $discussion->tags()->detach($removedTagIds);
+                            $discussion->tags()->syncWithoutDetaching($newTagIds);
+                        }
+
                         $discussion->unsetRelation('tags');
                     });
                 })

@@ -52,6 +52,7 @@ class DatabaseServiceProvider extends AbstractServiceProvider
 
             if (in_array($config['driver'], ['mysql', 'mariadb'])) {
                 $config['engine'] = 'InnoDB';
+                MariaDbSessionOptions::apply($config);
             } elseif ($config['driver'] === 'sqlite' && ! file_exists($config['database'])) {
                 $config['database'] = $container->make(Paths::class)->base.'/'.$config['database'];
             }

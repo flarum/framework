@@ -15,6 +15,7 @@ use Flarum\Api\JsonApi;
 use Flarum\Api\Schema;
 use Flarum\Api\Sort\SortColumn;
 use Flarum\Bus\Dispatcher;
+use Flarum\Database\TransientDatabaseErrors;
 use Flarum\Discussion\Command\ReadDiscussion;
 use Flarum\Discussion\Command\ReadDiscussions;
 use Flarum\Discussion\Discussion;
@@ -397,7 +398,7 @@ class DiscussionResource extends AbstractDatabaseResource
                 $model->setLastPost($post);
 
                 $model->save();
-            });
+            }, TransientDatabaseErrors::TRANSACTION_ATTEMPTS);
         }
 
         parent::saveModel($model, $context);
