@@ -143,7 +143,7 @@ class UserResource extends AbstractDatabaseResource
                     // their own email address.
 
                     if (isset($body['data']['attributes']['email']) && $actor->id === $user->id) {
-                        if (! $this->passwordConfirmation->check($actor, Arr::get($body, 'meta.password'))) {
+                        if (! $this->passwordConfirmation->check($user, Arr::get($body, 'meta.password'))) {
                             throw new NotAuthenticatedException;
                         }
                     }
@@ -942,10 +942,15 @@ class UserResource extends AbstractDatabaseResource
         $token->delete();
 
         if ($token->provider && $token->identifier) {
-            $user->loginProviders()->create([
-                'provider' => $token->provider,
-                'identifier' => $token->identifier
-            ]);
+            $user->withCredentialsLock(function (?User $current) use ($user, $token): void {
+                // The owner of the address can claim the account as soon as it's saved, which replaces its password.
+                if ($current?->getAttribute('password') === $user->getAttribute('password')) {
+                    $user->loginProviders()->create([
+                        'provider' => $token->provider,
+                        'identifier' => $token->identifier
+                    ]);
+                }
+            });
         }
     }
 }

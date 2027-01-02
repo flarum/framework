@@ -12,6 +12,7 @@ namespace Flarum\Api\Controller;
 use Flarum\Http\RememberAccessToken;
 use Flarum\Http\SessionAccessToken;
 use Flarum\User\Exception\NotAuthenticatedException;
+use Flarum\User\User;
 use Flarum\User\UserRepository;
 use Illuminate\Contracts\Bus\Dispatcher as BusDispatcher;
 use Illuminate\Contracts\Events\Dispatcher as EventDispatcher;
@@ -50,11 +51,16 @@ class CreateTokenController implements RequestHandlerInterface
             throw new NotAuthenticatedException;
         }
 
-        if (Arr::get($body, 'remember')) {
-            $token = RememberAccessToken::generate($user->id);
-        } else {
-            $token = SessionAccessToken::generate($user->id);
-        }
+        $token = $user->withCredentialsLock(function (?User $current) use ($user, $body): RememberAccessToken|SessionAccessToken {
+            // The check above is slow enough for the password to be replaced during it.
+            if ($current?->getAttribute('password') !== $user->getAttribute('password')) {
+                throw new NotAuthenticatedException;
+            }
+
+            return Arr::get($body, 'remember')
+                ? RememberAccessToken::generate($user->id)
+                : SessionAccessToken::generate($user->id);
+        });
 
         // We do a first update here to log the IP/agent of the token creator, even if the token is never used afterwards
         $token->touch(request: $request);

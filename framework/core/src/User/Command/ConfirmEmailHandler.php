@@ -37,26 +37,34 @@ class ConfirmEmailHandler
         /** @var EmailToken $token */
         $token = EmailToken::validOrFail($command->token);
 
-        $user = $token->user;
-        $user->changeEmail($token->email);
-
-        $user->activate();
-
         try {
-            // Without a savepoint, PostgreSQL refuses the check below when a
-            // transaction is already open.
-            $user->newQuery()->withSavepointIfNeeded(fn () => $user->save());
+            $user = $token->user->withCredentialsLock(function () use ($command): User {
+                // Checked again under the lock: claiming the account revokes its email tokens.
+                /** @var EmailToken $token */
+                $token = EmailToken::validOrFail($command->token);
+
+                $user = $token->user;
+                $user->changeEmail($token->email);
+
+                $user->activate();
+
+                $user->save();
+
+                // Delete *all* tokens for the user, in case other ones were sent first
+                $user->emailTokens()->delete();
+
+                return $user;
+            });
         } catch (UniqueConstraintViolationException $e) {
-            $this->validator->setUser($user);
+            // Checked outside the transaction: in it, PostgreSQL refuses further queries, and
+            // MySQL and MariaDB may not see the account that has just taken the address.
+            $this->validator->setUser($token->user);
             $this->validator->assertValid(['email' => $token->email]);
 
             throw $e;
         }
 
         $this->dispatchEventsFor($user);
-
-        // Delete *all* tokens for the user, in case other ones were sent first
-        $user->emailTokens()->delete();
 
         return $user;
     }
