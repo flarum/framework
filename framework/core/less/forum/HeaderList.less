@@ -137,11 +137,17 @@
       padding: 0;
       opacity: 0;
 
+      // iOS Safari spends the first tap on revealing what hover would.
+      // Not `any-hover`: that stops matching once a mouse is connected.
+      @media (hover: none) {
+        opacity: 1;
+      }
+
       .add-keyboard-focus-ring();
       .add-keyboard-focus-ring-offset(4px);
 
       // Needs more specificity to fix hover/focus styles not applying in dropdown
-      [data-colored-header=true] .HeaderListItem & {
+      [data-colored-header=true] .HeaderList & {
         color: var(--control-color);
 
         &:hover,
