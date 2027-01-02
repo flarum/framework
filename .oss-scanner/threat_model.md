@@ -19,6 +19,7 @@ Flarum is PHP forum software. A forum is a public web application, so treat all 
   header, login, registration, email confirmation, password reset and email change;
 - the OAuth 2 / OpenID Connect provider (`flarum/oauth-provider`: `/oauth/*`, dynamic client registration, the
   `.well-known` endpoints) and the MCP server (`flarum/mcp`: `/mcp`), which act on behalf of the authorising user;
+- personal data exports and account erasure (`flarum/gdpr`: `/gdpr/*`), through emailed links;
 - the realtime websocket (`flarum/realtime`), which pushes forum events to connected clients.
 
 ### Where the code is
@@ -64,7 +65,8 @@ Highest priority:
    (email, password, `isEmailConfirmed`), suspension and approval bypass.
 3. Account takeover: password reset, email confirmation and email change tokens, session and remember-me
    handling, access tokens and API keys, OAuth authorisation codes, refresh tokens, redirect URIs and PKCE, MCP
-   authorisation.
+   authorisation, and secrets that end up in a data export (`flarum/gdpr`), the audit log (`flarum/audit`), a log file
+   or an API response.
 4. XSS: TextFormatter configuration and rendering (including `flarum/mentions`, which renders other users' and
    posts' data), values rendered without escaping in Mithril (`m.trust`, `innerHTML`), email templates, and
    anything the forum embeds into pages server-side (`Frontend` documents, preloaded JSON).
@@ -81,7 +83,7 @@ Lower priority or out of scope:
 - Test code (`tests/`), `php-packages/testing`, `php-packages/phpstan`, and the `Testing` namespaces.
 - `flarum/pusher` (not enabled: `flarum/realtime` replaces it), `flarum/akismet` and `flarum/ai`'s calls to
   external services, which cannot be reached offline. Their local code is in scope.
-- Flarum 1.x and third-party extensions.
+- Flarum 1.x, which reached end of life on 31 December 2026 and gets no fixes, and third-party extensions.
 
 ## How to exercise it
 
@@ -112,8 +114,8 @@ Lower priority or out of scope:
   run `flarum cache:clear` (through the `flarum` wrapper, never as root, or rendering breaks on file permissions).
   After adding a migration, run `flarum migrate`. The realtime daemon is a long-running process that keeps the
   code it booted with: after a PHP change that it uses (anything under `extensions/realtime`, or broadcast
-  registrations), restart it with `pkill -f 'flarum realtime:serve'` (it comes back within seconds), and expect
-  writes made while it restarts to fail.
+  registrations), restart it with `pkill -f 'flarum realtime:serve'` (it comes back within seconds). Writes made
+  while it restarts succeed, but their push is lost and logged as a warning.
 - The PHPUnit suites run offline through each package's Composer scripts, on any of the drivers Flarum supports.
   `flarum-db <mariadb|pgsql|sqlite> <command>` points a command at that driver's test database, for example:
   `cd /src/framework/core && flarum-db pgsql composer test:setup && flarum-db pgsql composer test:integration:filter -- <pattern>`
@@ -123,9 +125,8 @@ Lower priority or out of scope:
 - Flarum supports MySQL, MariaDB, PostgreSQL and SQLite, and some code paths differ between them: fulltext search,
   JSON columns, raw SQL expressions, case-sensitivity and collation, and migrations. When a finding or a patch
   touches SQL, check it on `mariadb` and `pgsql`, and on `sqlite` where the code has SQLite-specific branches.
-  MySQL itself is not in the image; MariaDB stands in for it, so say when a finding may differ on MySQL. SQLite tests
-  never run foreign-key actions (`ON DELETE CASCADE`, `SET NULL`), which the other drivers do: confirm anything that
-  depends on deletes or orphaned rows on MariaDB or PostgreSQL.
+  MySQL itself is not in the image; MariaDB stands in for it, so say when a finding may differ on MySQL. Foreign-key
+  actions (`ON DELETE CASCADE`, `SET NULL`) run in the tests on every driver.
 - JS: `cd /src/extensions/<name>/js && yarn build` (or `framework/core/js`) rebuilds a package's bundle offline;
   then run `flarum cache:clear`.
 
@@ -146,7 +147,8 @@ Rules of thumb, from Flarum's own past advisories:
 - Changing or deleting content the actor has no permission for: Medium or High, depending on what can be changed.
 - Open redirects, CSRF on low-impact actions, and information leaks that reveal only that something exists:
   Low.
-- A denial of service from one cheap request that makes the server do disproportionate work: Low or Medium.
+- A denial of service from one cheap request that makes the server do disproportionate work: Low or Medium. High if a
+  guest can stop the forum or the realtime daemon for everyone.
   Volumetric DoS and brute force without a bypass of the existing throttling are out of scope.
 - Anything that needs an admin account (`PR:H`): report it only when it reaches beyond what admins can already do
   (see the trust model), give its CVSS vector as usual, and set the report's severity to Low whatever the vector
